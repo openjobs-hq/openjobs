@@ -24,6 +24,7 @@ on:
           - ts
           - py
           - cli
+          - mcp
           - integrations
           - langchain-py
           - crewai-py
@@ -137,7 +138,7 @@ jobs:
           needs_pypi=0
 
           case "$RELEASE_TARGET" in
-            all|both|ts|cli|integrations|langchain-ts) needs_npm=1 ;;
+            all|both|ts|cli|mcp|integrations|langchain-ts) needs_npm=1 ;;
           esac
 
           case "$RELEASE_TARGET" in

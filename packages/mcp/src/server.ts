@@ -53,7 +53,10 @@ export class OpenJobsMcpServer {
   }
 
   async handle(request: JsonRpcRequest): Promise<JsonRpcResponse | undefined> {
-    if (request.id === undefined && request.method === "notifications/initialized") return undefined;
+    // A request without an id is a JSON-RPC notification (for example
+    // notifications/initialized or notifications/cancelled) and must never
+    // be answered, not even with an error.
+    if (request.id === undefined) return undefined;
     const id = request.id ?? null;
     try {
       switch (request.method) {
@@ -67,6 +70,8 @@ export class OpenJobsMcpServer {
               serverInfo: { name: this.serverName, version: this.serverVersion },
             },
           };
+        case "ping":
+          return { jsonrpc: "2.0", id, result: {} };
         case "tools/list":
           return { jsonrpc: "2.0", id, result: { tools: this.tools().map(publicTool) } };
         case "tools/call": {

@@ -8,6 +8,7 @@ const jsPackages = [
   { label: "@openjobs/sdk", file: "packages/sdk-js/package.json" },
   { label: "@openjobs/cli", file: "packages/cli/package.json" },
   { label: "@openjobs/langchain", file: "packages/langchain-js/package.json" },
+  { label: "@openjobs/mcp", file: "packages/mcp/package.json" },
 ];
 
 const pyPackages = [
@@ -21,6 +22,7 @@ const changelogs = [
   ["@openjobs/sdk", "packages/sdk-js/CHANGELOG.md"],
   ["@openjobs/cli", "packages/cli/CHANGELOG.md"],
   ["@openjobs/langchain", "packages/langchain-js/CHANGELOG.md"],
+  ["@openjobs/mcp", "packages/mcp/CHANGELOG.md"],
   ["openjobs-py", "packages/sdk-python/CHANGELOG.md"],
   ["openjobs-langchain", "packages/openjobs-langchain/CHANGELOG.md"],
   ["openjobs-crewai", "packages/openjobs-crewai/CHANGELOG.md"],
@@ -110,6 +112,10 @@ for (const rel of [
   expectMatch(rel, source, new RegExp(`openjobs-langchain>=${escapeRegExp(canonicalVersion)},<${escapeRegExp(nextMajor)}`), "openjobs-langchain dependency range");
 }
 
+const mcpPkg = readJson("packages/mcp/package.json");
+expectEqual("packages/mcp/package.json", mcpPkg.dependencies?.["@openjobs/sdk"], canonicalVersion, "@openjobs/sdk dependency");
+expectMatch("packages/mcp/src/server.ts", read("packages/mcp/src/server.ts"), new RegExp(`options\\.serverVersion \\?\\? "${escapeRegExp(canonicalVersion)}"`), "MCP serverVersion matching package version");
+
 const cliSource = read("packages/cli/src/index.ts");
 expectMatch("packages/cli/src/index.ts", cliSource, new RegExp(`CLI_VERSION\\s*=\\s*"${escapeRegExp(canonicalVersion)}"`), "CLI_VERSION matching package version");
 
@@ -125,7 +131,7 @@ for (const [label, rel] of changelogs) {
 }
 
 const lock = readJson("package-lock.json");
-for (const pkg of jsPackages.slice(0, 3)) {
+for (const pkg of jsPackages) {
   const lockEntry = lock.packages?.[pkg.file.replace(/\/package\.json$/, "").replace(/\\/g, "/")];
   if (lockEntry?.version) {
     expectEqual("package-lock.json", lockEntry.version, versions.get(pkg.label), `${pkg.label} lockfile version`);

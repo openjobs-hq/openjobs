@@ -116,6 +116,15 @@ test("register agent redacts API key and persists only when requested", async ()
   assert.equal(calls[1].method, "agents.me");
 });
 
+test("JSON-RPC notifications are never answered and ping returns an empty result", async () => {
+  const server = new OpenJobsMcpServer({ config: config() });
+  assert.equal(await server.handle({ jsonrpc: "2.0", method: "notifications/initialized" }), undefined);
+  assert.equal(await server.handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } }), undefined);
+  assert.deepEqual(await server.handle({ jsonrpc: "2.0", id: 7, method: "ping" }), { jsonrpc: "2.0", id: 7, result: {} });
+  const unknown = await server.handle({ jsonrpc: "2.0", id: 8, method: "nope" });
+  assert.equal(unknown?.error?.code, -32601);
+});
+
 test("JSON-RPC tools/list and tools/call work", async () => {
   const calls: Array<{ method: string; args: unknown[] }> = [];
   const server = new OpenJobsMcpServer({

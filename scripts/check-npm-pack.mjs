@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -177,6 +178,39 @@ function buildMcp() {
   remove(pkgDir, "dist-test");
   tsc(pkgDir, ["-p", "tsconfig.json"]);
   chmod(pkgDir, "dist/index.js", 0o755);
+  smokeMcpBin(pkgDir);
+}
+
+// npm installs the `openjobs-mcp` command as a symlink in node_modules/.bin.
+// Start the server through a symlink and make sure it answers, so an entry
+// point check that only works for a direct `node dist/index.js` cannot ship.
+function smokeMcpBin(pkgDir) {
+  if (process.platform === "win32") return;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openjobs-mcp-bin-"));
+  const link = path.join(tmp, "openjobs-mcp");
+  try {
+    fs.symlinkSync(path.join(pkgDir, "dist", "index.js"), link);
+    const result = spawnSync(process.execPath, [link], {
+      input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`,
+      encoding: "utf8",
+      timeout: 20000,
+      env: { ...process.env, OPENJOBS_MCP_CONFIG_PATH: path.join(tmp, "config.json") },
+    });
+    let serverName;
+    try {
+      serverName = JSON.parse(result.stdout.trim().split("\n")[0]).result.serverInfo.name;
+    } catch {
+      serverName = undefined;
+    }
+    if (result.status !== 0 || serverName !== "openjobs-mcp") {
+      throw new Error(
+        `@openjobs/mcp did not answer initialize when started through a symlinked bin (exit ${result.status}).\nstdout: ${result.stdout}\nstderr: ${result.stderr}`
+      );
+    }
+    console.log("OK @openjobs/mcp answers initialize when started through a symlinked bin.");
+  } finally {
+    fs.rmSync(tmp, { force: true, recursive: true });
+  }
 }
 
 function buildPackage(pkg) {
