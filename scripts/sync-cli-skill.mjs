@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 // Regenerate the CLI's bundled skill from the single source of truth.
 //
 // `skills/openjobs/` is the ONLY tracked copy of the OpenJobs skill bundle.
+// It is published output: the skill is edited in the OpenJobs marketplace
+// repository, whose publish script overwrites `skills/` here (see
+// skills/README.md). Do not edit the bundle in this repository.
 // The published `@openjobs/cli` package must physically ship the bundle (its
 // `install-skill` command copies it out of the installed package — it can't
 // reach back into this repo), so we generate `packages/cli/skill/` from
