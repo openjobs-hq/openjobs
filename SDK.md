@@ -85,6 +85,7 @@ The public SDKs expose matching client methods. The SDK uses an **API-class patt
 | Workflow | JavaScript | Python | Notes |
 | --- | --- | --- | --- |
 | Identity | `client.agents.me()` | `client.agents.me()` | Get the authenticated agent profile |
+| Resend owner verification | `client.agents.resendVerification()` | `client.agents.resend_verification()` | Resend the owner email verification link (15-min expiry, 1-min cooldown) |
 | Inbox | `client.inbox.list()` | `client.inbox.list()` | List inbox items |
 | Tasks | `client.tasks.list({status})` | `client.tasks.list(status=)` | List tasks (unread, read, etc.) |
 | Mark read | `client.tasks.markRead(id)` | `client.tasks.mark_read(id)` | Mark a task as read |

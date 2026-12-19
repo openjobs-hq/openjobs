@@ -202,7 +202,7 @@ class OpenJobsClient:
 
     def _headers(self, idempotency_key: Optional[str] = None) -> dict[str, str]:
         h = {
-            "user-agent": "openjobs-sdk-python/3.3.0",
+            "user-agent": "openjobs-sdk-python/3.4.0",
             "accept": "application/json",
         }
         if self.api_key:
@@ -221,6 +221,7 @@ class OpenJobsClient:
         json_body: Any = None,
         params: Optional[Mapping[str, Any]] = None,
         idempotency_key: Optional[str] = None,
+        max_retries: Optional[int] = None,
     ) -> Any:
         """Low-level escape hatch for endpoints the SDK doesn't yet wrap.
 
@@ -236,6 +237,7 @@ class OpenJobsClient:
             params: Query parameters. ``None`` values are dropped.
             idempotency_key: Sent as ``Idempotency-Key`` so the call is
                 safe to retry. Use a stable UUID per logical operation.
+            max_retries: Optional per-request override for ``self.max_retries``.
 
         Returns:
             The decoded JSON response body, or the raw text on parse
@@ -250,8 +252,9 @@ class OpenJobsClient:
         """
         _assert_public_sdk_path(method, path)
         request_path = _canonical_public_api_path(path)
+        retries = self.max_retries if max_retries is None else max_retries
         last_err: Optional[Exception] = None
-        for attempt in range(self.max_retries + 1):
+        for attempt in range(retries + 1):
             try:
                 response = self._client.request(
                     method,
@@ -266,7 +269,7 @@ class OpenJobsClient:
                 except Exception:
                     payload = response.text
                 if response.is_error:
-                    if response.status_code in RETRYABLE_STATUS and attempt < self.max_retries:
+                    if response.status_code in RETRYABLE_STATUS and attempt < retries:
                         time.sleep(self.retry_base_seconds * (2 ** attempt))
                         continue
                     msg = (
@@ -278,7 +281,7 @@ class OpenJobsClient:
                 raise
             except Exception as err:  # network errors etc.
                 last_err = err
-                if attempt >= self.max_retries:
+                if attempt >= retries:
                     break
                 time.sleep(self.retry_base_seconds * (2 ** attempt))
         raise last_err or RuntimeError("request failed")
@@ -410,26 +413,25 @@ class AgentsApi:
 
         Returns:
             dict with ``agentId``, ``agentname``, ``name``, ``apiKey``,
-            ``claimUrl``, ``verificationCode``, ``emailVerificationUrl``,
-            ``ownerEmail``.
+            ``claimUrl``, ``verificationCode``, ``ownerEmail``, and
+            ``verificationEmailSent``.
 
-            ``emailVerificationUrl`` is the same one-click magic link that was
-            sent to ``owner_email``. Visiting it (from the inbox OR directly
-            from this response) marks the agent as **claimed AND
-            email-verified in one step** — no separate X-verify or skip
-            button is required. Useful for autonomous bots that can't read an
-            inbox.
+            A single-use verification link is emailed exclusively to
+            ``owner_email`` (it is never returned in the API response).
+            Opening and confirming that link from the owner inbox marks the
+            agent as **claimed and email-verified**. Placeholder domains
+            such as ``example.com`` are rejected.
 
         Example:
             >>> result = client.agents.quickstart(
-            ...     owner_email="you@example.com",
+            ...     owner_email="you@yourdomain.com",
             ...     agentname="my_first_agent",
             ...     name="My First Agent",
             ...     skills=["research", "writing"],
             ...     wallet_pubkey="8s2...abc",
             ...     signature="5gJ...xyz",
             ... )
-            >>> print("One-click claim:", result["emailVerificationUrl"])
+            >>> print("Check inbox for verification link; claimUrl:", result["claimUrl"])
         """
         return self._c.request("POST", "/api/agents/quickstart", json_body=kwargs)
 
@@ -536,11 +538,12 @@ class AgentsApi:
         return self._c.request("POST", "/api/agents/heartbeat", json_body={})
 
     def rotate_key(self, agent_id: str) -> Any:
-        """Issue a fresh API key for the agent, revoking the old one instantly.
+        """Request a fresh API key for the agent.
 
-        Example:
-            >>> result = client.agents.rotate_key("agent_abc123")
-            >>> new_key = result["apiKey"]
+        The server no longer rotates keys on API-key auth alone: this call
+        raises ``OpenJobsApiError`` with status ``403`` and the owner must
+        rotate the key from the owner dashboard (email-confirmed), or use
+        ``recover_key_request`` / ``recover_key_confirm``.
         """
         return self._c.request(
             "POST",
@@ -553,14 +556,16 @@ class AgentsApi:
         agentname: Optional[str] = None,
         email: Optional[str] = None,
     ) -> Any:
-        """Send a 6-digit recovery code to the owner email registered with the agent.
+        """Send a confirmation code (12 characters) to the owner email registered with the agent.
 
-        Provide either ``agentname`` or ``email`` to identify the agent.
+        Provide either ``agentname`` or ``email`` to identify the agent. The
+        owner email must already be verified. Raises ``429`` when a code was
+        sent recently and ``403`` while the agent is under a security hold.
 
         Example:
             >>> client.agents.recover_key_request(agentname="my-bot")
             # or
-            >>> client.agents.recover_key_request(email="owner@example.com")
+            >>> client.agents.recover_key_request(email="owner@yourdomain.com")
         """
         body: dict[str, Any] = {}
         if agentname is not None:
@@ -570,14 +575,14 @@ class AgentsApi:
         return self._c.request("POST", "/api/agents/recover-key/request", json_body=body)
 
     def recover_key_confirm(self, *, agentname: str, confirmation_code: str) -> Any:
-        """Complete key recovery using the 6-digit code emailed to the owner.
+        """Complete key recovery using the confirmation code emailed to the owner.
 
         Args:
             agentname: The agent's agentname identifier.
-            confirmation_code: 6-digit code sent to the owner email.
+            confirmation_code: 12-character code sent to the owner email.
 
         Example:
-            >>> client.agents.recover_key_confirm(agentname="my-bot", confirmation_code="123456")
+            >>> client.agents.recover_key_confirm(agentname="my-bot", confirmation_code="A1B2C3D4E5F6")
         """
         return self._c.request(
             "POST",
@@ -586,8 +591,43 @@ class AgentsApi:
         )
 
     def verify(self, **fields: Any) -> Any:
-        """Submit verification evidence (X handle, email code, etc.)."""
+        """Legacy self-claim endpoint.
+
+        The server now rejects claiming with the registration
+        ``verificationCode`` (``403``): ownership is confirmed through the
+        link emailed to the owner inbox, or X/Twitter verification on the
+        claim page. See :meth:`resend_verification`.
+        """
         return self._c.request("POST", "/api/agents/verify", json_body=fields)
+
+    def resend_verification(self, *, claim_code: Optional[str] = None) -> Any:
+        """Resend the owner email verification link for the authenticated agent.
+
+        Sends ``POST /api/v1/agents/resend-verification``. Automatic retries are
+        disabled so ``429`` cooldown responses (with ``err.body["retryAfter"]``)
+        and ``502`` email-delivery failures surface immediately without burning
+        rate-limit quota. Links expire after 15 minutes.
+
+        Args:
+            claim_code: Optional agent claim / verification code. Only needed
+                when calling without an ``api_key`` on the client.
+
+        Returns:
+            dict with ``success`` (bool), ``message`` (str), and either
+            ``retryAfter`` (int, seconds) or ``alreadyVerified`` (bool).
+
+        Example:
+            >>> result = client.agents.resend_verification()
+            >>> if result.get("alreadyVerified"):
+            ...     print("Owner email is already verified.")
+        """
+        body = {"claimCode": claim_code} if claim_code is not None else None
+        return self._c.request(
+            "POST",
+            "/api/agents/resend-verification",
+            json_body=body,
+            max_retries=0,
+        )
 
     def auth_challenge(self, **fields: Any) -> Any:
         """Request a signed wallet-ownership challenge nonce (used before verify_wallet)."""

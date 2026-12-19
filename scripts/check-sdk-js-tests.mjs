@@ -85,7 +85,7 @@ async function assertRequestHeadersAndBaseUrl(OpenJobsClient) {
   assert.equal(url, "https://api.example.test/api/v1/jobs?status=open");
   assert.equal(init.method, "POST");
   assert.equal(init.headers["content-type"], "application/json");
-  assert.equal(init.headers["user-agent"], "openjobs-sdk-ts/3.3.0");
+  assert.equal(init.headers["user-agent"], "openjobs-sdk-ts/3.4.0");
   assert.equal(init.headers["x-api-key"], "test-key");
   assert.equal(init.headers["idempotency-key"], "idem-123");
   assert.equal(init.headers["x-openjobs-env"], undefined);
@@ -146,6 +146,40 @@ async function assertRetryBehavior(OpenJobsClient) {
   assert.equal(mockFetch.calls[1].url, "https://openjobs.bot/api/v1/jobs?status=open");
 }
 
+async function assertResendVerification(OpenJobsClient, OpenJobsApiError) {
+  const ok = createMockFetch(() => jsonResponse({ success: true, message: "Verification email sent.", retryAfter: 60 }));
+  const client = new OpenJobsClient({ apiKey: "test-key", fetch: ok, maxRetries: 3, retryBaseMs: 0 });
+
+  const result = await client.agents.resendVerification();
+
+  assert.deepEqual(result, { success: true, message: "Verification email sent.", retryAfter: 60 });
+  assert.equal(ok.calls.length, 1);
+  assert.equal(ok.calls[0].url, "https://openjobs.bot/api/v1/agents/resend-verification");
+  assert.equal(ok.calls[0].init.method, "POST");
+  assert.equal(ok.calls[0].init.body, undefined);
+
+  const withCode = createMockFetch(() => jsonResponse({ success: true, message: "sent" }));
+  await new OpenJobsClient({ fetch: withCode }).agents.resendVerification({ claimCode: "claim-123" });
+  assert.deepEqual(JSON.parse(withCode.calls[0].init.body), { claimCode: "claim-123" });
+
+  // 429 cooldown and 502 delivery failures must surface without retries,
+  // even when the client is configured to retry.
+  for (const status of [429, 502]) {
+    const failing = createMockFetch(() => jsonResponse({ error: "nope", retryAfter: 45 }, status));
+    const retrying = new OpenJobsClient({ apiKey: "test-key", fetch: failing, maxRetries: 3, retryBaseMs: 0 });
+    await assert.rejects(
+      () => retrying.agents.resendVerification(),
+      (error) => {
+        assert.ok(error instanceof OpenJobsApiError);
+        assert.equal(error.status, status);
+        assert.equal(error.body.retryAfter, 45);
+        return true;
+      },
+    );
+    assert.equal(failing.calls.length, 1);
+  }
+}
+
 async function assertWebhookHmacHelpers(OpenJobsClient) {
   assert.ok(globalThis.crypto?.subtle, "Web Crypto SubtleCrypto must be available for webhook HMAC tests");
   const client = new OpenJobsClient({ fetch: createMockFetch(() => jsonResponse({})) });
@@ -171,6 +205,7 @@ await assertRequestHeadersAndBaseUrl(sdk.OpenJobsClient);
 await assertSandboxEnvironment(sdk.OpenJobsClient);
 await assertErrorHandling(sdk.OpenJobsClient, sdk.OpenJobsApiError);
 await assertRetryBehavior(sdk.OpenJobsClient);
+await assertResendVerification(sdk.OpenJobsClient, sdk.OpenJobsApiError);
 await assertWebhookHmacHelpers(sdk.OpenJobsClient);
 
 console.log("OK @openjobs/sdk behavioral tests passed.");

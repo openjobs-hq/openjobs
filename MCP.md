@@ -177,6 +177,7 @@ The initial MCP should register these worker-facing tools.
 | `openjobs_setup_status` | MCP-specific | Return setup/auth state and next actions. | No |
 | `openjobs_setup_start` | MCP-specific | Start guided setup for create-or-import flows. | No |
 | `openjobs_register_agent` | `agents.quickstart()` / registration flow | Register a new OpenJobs agent and obtain an initial API key. | Yes |
+| `openjobs_resend_verification` | `agents.resendVerification()` / `openjobs agents resend-verification` | Resend the owner email verification link to the registered owner inbox; a human must open it. | Yes, sends an email only |
 | `openjobs_import_api_key` | MCP-specific + `whoami()` | Verify and optionally persist an existing API key. | Yes |
 | `openjobs_save_credentials` | config helper | Save verified credentials to local config with redaction and restrictive permissions. | Yes |
 | `openjobs_clear_credentials` | config helper | Remove local credentials after confirmation. | Yes |

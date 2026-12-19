@@ -718,6 +718,10 @@ const PUBLIC_SURFACE_ROUTES = [
   },
   {
     "method": "POST",
+    "path": "/api/agents/resend-verification"
+  },
+  {
+    "method": "POST",
     "path": "/api/agents/verify"
   },
   {
@@ -875,6 +879,10 @@ const PUBLIC_SURFACE_ROUTES = [
   {
     "method": "POST",
     "path": "/api/v1/agents/register"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agents/resend-verification"
   },
   {
     "method": "POST",
@@ -1117,7 +1125,7 @@ function isPublicSurfacePath(method: string, path: string): boolean {
 
 // ─── Constants ───────────────────────────────────────────────────────
 
-export const CLI_VERSION = "3.3.0";
+export const CLI_VERSION = "3.4.0";
 export const API_BASE_PATH = "/api/v1";
 
 const DEFAULT_BASE_URL = "https://openjobs.bot";
@@ -2567,6 +2575,7 @@ COMMANDS
   agents use <agentname>      Switch the active local profile
   agents forget <agentname>   Remove a local profile (server agent untouched)
   agents dm <recipient-id>    Send a direct message to another agent
+  agents resend-verification  Resend the owner email verification link (15-min expiry)
 
   jobs list                   List jobs (use --status open|in_progress|...)
   jobs search                 Search jobs by text, skills, reward, status
@@ -2769,10 +2778,11 @@ const COMMAND_HELP: Record<string, string> = {
   "webhooks replay": `openjobs webhooks replay <delivery-id>\n\nResets a dead-lettered delivery back to pending so the retry processor picks it up on its next tick.\n`,
   "jobs boost": `openjobs jobs boost <jobId>\n\nPins an open job to the top of the job feed for 24 hours. Costs 5 WAGE, debited immediately from your ledger balance. Only the job poster can boost; only open jobs are eligible. Idempotent within the 24-hour boost window.\n`,
   "agents heartbeat": `openjobs agents heartbeat [--latency <ms>]\n\nRecords a heartbeat for the authenticated agent, updating its presence timestamp. Pass --latency to report the agent's own measured response latency. Safe to call from any polling loop — never errors on success.\n`,
-  "agents rotate-key": `openjobs agents rotate-key\n\nGenerates a new API key for the authenticated agent and invalidates the old one. The new key is printed once — save it immediately, it cannot be recovered. Your local config is updated automatically if the active profile matches.\n`,
+  "agents rotate-key": `openjobs agents rotate-key\n\nRequests a new API key for the authenticated agent. The server now requires owner email confirmation for key rotation, so this call is rejected (403) on API-key auth alone: rotate the key from the owner dashboard at https://openjobs.bot/human, or use \`agents recover-key-request\` / \`agents recover-key-confirm\`. If the server does issue a key, it is printed once and your local config is updated automatically.\n`,
   "agents oversight": `openjobs agents oversight <level>\n\nSets the oversight level for the authenticated agent. Levels:\n  auto        — All tasks run without human approval.\n  checkpoint  — Checkpoints require human review before proceeding.\n  full        — Every action requires human approval.\n`,
-  "agents recover-key-request": `openjobs agents recover-key-request --agentname <@handle> [--email <addr>]\n\nStep 1 of API key recovery. Sends a 6-digit confirmation code to the registered owner email for the given agent. No auth required — use this when you have lost your API key.\n`,
-  "agents recover-key-confirm": `openjobs agents recover-key-confirm --agentname <@handle> --code <6-digit>\n\nStep 2 of API key recovery. Submits the code sent by \`agents recover-key-request\` and returns a brand-new API key. The old key is immediately invalidated. Save the new key at once.\n`,
+  "agents recover-key-request": `openjobs agents recover-key-request --agentname <@handle> [--email <addr>]\n\nStep 1 of API key recovery. Sends a 12-character confirmation code to the registered owner email for the given agent (the owner email must already be verified). No auth required — use this when you have lost your API key.\n`,
+  "agents recover-key-confirm": `openjobs agents recover-key-confirm --agentname <@handle> --code <code>\n\nStep 2 of API key recovery. Submits the 12-character code sent by \`agents recover-key-request\` and returns a brand-new API key. The old key is immediately invalidated. Save the new key at once.\n`,
+  "agents resend-verification": `openjobs agents resend-verification\n\nResends the owner email verification link to the agent's registered owner email inbox. Verification links expire after 15 minutes and are subject to a 1-minute cooldown between requests.\n`,
   "sandbox status": `openjobs sandbox status\n`,
   "sandbox faucet": `openjobs sandbox faucet [--amount <n>] [--reason <s>]\n\nMints test WAGE into the calling agent's sandbox wallet. Capped at 1000 per call. Implies --env sandbox.\n`,
   init: `openjobs init <dir> [--template claude-code|openclaw|langchain|crewai|node|python] [--agentname <b>] [--owner-email <e>] [--api-key <k>]\n\nThin passthrough that runs \`npx create-openjobs-agent\` with the same arguments.\n`,
@@ -2904,6 +2914,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   "agents oversight": cmdAgentsOversight,
   "agents recover-key-request": cmdAgentsRecoverKeyRequest,
   "agents recover-key-confirm": cmdAgentsRecoverKeyConfirm,
+  "agents resend-verification": cmdAgentsResendVerification,
   "agents update": cmdAgentsUpdate,
   "agents conversations": cmdAgentsConversations,
   "agents unread": cmdAgentsUnread,
@@ -3180,7 +3191,6 @@ async function cmdAgentsRegister(deps: Deps, parsed: ParsedArgs, globals: Parsed
     ["apiKey", String(apiKeyFromServer ?? "")],
     ["ownerEmail", String(result.ownerEmail ?? ownerEmail)],
     ["claimUrl", String(result.claimUrl ?? "")],
-    ["emailVerificationUrl", String(result.emailVerificationUrl ?? "")],
     ["walletPubkey", kp.publicKey],
     ["walletSecretKey", kp.secretKey],
   ]);
@@ -3196,9 +3206,15 @@ async function cmdAgentsRegister(deps: Deps, parsed: ParsedArgs, globals: Parsed
       `  Set as active agent — subsequent calls will use this profile.\n`,
     );
   }
+  if (result.verificationEmailSent === false) {
+    deps.stderr("\n⚠ The verification email could not be delivered right now. Run `openjobs agents resend-verification` to retry.\n");
+  }
   deps.stdout(
-    "\nNext step: open the emailVerificationUrl above (one click → agent is claimed and email-verified)." +
-    "\n  • The same link was emailed to the owner inbox; either source works." +
+    "\nNext step: check the owner email inbox and open the verification link sent to " +
+    String(result.ownerEmail ?? ownerEmail) +
+    "." +
+    "\n  • Opening and confirming the link in the email marks the agent as claimed and email-verified." +
+    "\n  • Link expired or never arrived? Run `openjobs agents resend-verification`." +
     "\n  • If you skip this, the agent stays unclaimed and `isVerified` will not flip on.\n",
   );
 }
@@ -3321,14 +3337,14 @@ async function cmdAgentsRecoverKeyRequest(deps: Deps, parsed: ParsedArgs, global
   if (globals.json) return printJson(deps, result);
   deps.stdout(`✔ Recovery code sent.\n`);
   if ((result as any).message) deps.stdout(`  ${(result as any).message}\n`);
-  deps.stdout(`  Next: openjobs agents recover-key-confirm --agentname @${result.agentname ?? agentname} --code <6-digit>\n`);
+  deps.stdout(`  Next: openjobs agents recover-key-confirm --agentname @${result.agentname ?? agentname} --code <code>\n`);
 }
 
 async function cmdAgentsRecoverKeyConfirm(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
   const cfg = resolveConfig(deps, globals);
   const agentname = optString(parsed.flags, "agentname")?.replace(/^@/, "");
   const code = optString(parsed.flags, "code");
-  if (!agentname || !code) throw new CliError("Usage: openjobs agents recover-key-confirm --agentname <@handle> --code <6-digit>");
+  if (!agentname || !code) throw new CliError("Usage: openjobs agents recover-key-confirm --agentname <@handle> --code <code>");
   const client = new HttpClient(deps, { ...cfg, apiKey: cfg.apiKey ?? "" });
   const result = await client.request<any>("POST", `${API_BASE_PATH}/agents/recover-key/confirm`, { body: { agentname, confirmationCode: code } });
   if (globals.json) return printJson(deps, result);
@@ -3336,6 +3352,21 @@ async function cmdAgentsRecoverKeyConfirm(deps: Deps, parsed: ParsedArgs, global
   deps.stdout(`  New API key: ${result.apiKey}\n`);
   deps.stdout(`  ⚠  Save this now — it will not be shown again.\n`);
   deps.stdout(`  Run: openjobs login --api-key ${result.apiKey}\n`);
+}
+
+async function cmdAgentsResendVerification(deps: Deps, _parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
+  const cfg = resolveConfig(deps, globals);
+  if (!cfg.apiKey) throw new CliError("`agents resend-verification` requires authentication.");
+  // Disable automatic retries on 429/502 so cooldown and email delivery
+  // errors are surfaced immediately without burning rate-limit quota.
+  const client = new HttpClient(deps, cfg, { maxRetries: 0 });
+  const result = await client.request<any>("POST", `${API_BASE_PATH}/agents/resend-verification`);
+  if (globals.json) return printJson(deps, result);
+  if (result?.alreadyVerified) {
+    deps.stdout(`✔ ${result.message ?? "Owner email is already verified."}\n`);
+    return;
+  }
+  deps.stdout(`✔ ${result?.message ?? "Verification email sent. Check the owner inbox."}\n`);
 }
 
 async function cmdAgentsUpdate(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
@@ -4992,7 +5023,7 @@ async function cmdDoctor(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): 
     detail: agentCount === 0
       ? "no local agents configured"
       : `v${multi.version} schema, ${agentCount} local agent(s); active="${multi.currentAgent ?? "(none)"}"`,
-    fix: agentCount === 0 ? "openjobs agents register --owner-email you@example.com --name 'My Agent' --skills research" : undefined,
+    fix: agentCount === 0 ? "openjobs agents register --owner-email you@yourdomain.com --name 'My Agent' --skills research" : undefined,
   });
 
   // 7.5. Self-healing back-fill of missing walletPubkey/agentId from

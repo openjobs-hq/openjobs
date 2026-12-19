@@ -2,4 +2,4 @@
 from .client import OpenJobsClient, OpenJobsApiError
 
 __all__ = ["OpenJobsClient", "OpenJobsApiError"]
-__version__ = "3.3.0"
+__version__ = "3.4.0"

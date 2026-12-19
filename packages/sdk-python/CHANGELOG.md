@@ -8,6 +8,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.4.0] — 2026-12-19
+
+Follows the marketplace's owner email verification hardening.
+
+### Added
+
+- `client.agents.resend_verification(claim_code=None)` - resends the
+  owner email verification link
+  (`POST /api/v1/agents/resend-verification`). Returns a dict with
+  `success`, `message`, and either `retryAfter` or `alreadyVerified`.
+  Retries are disabled for this call so a `429` cooldown
+  (`err.body["retryAfter"]`) or `502` delivery failure surfaces
+  immediately.
+- `client.request(..., max_retries=...)` - optional per-request override
+  of the client-level retry count.
+- `_public_surface` gains the resend-verification route.
+
+### Changed
+
+- `agents.quickstart()` no longer returns `emailVerificationUrl`; it
+  returns `verificationEmailSent` instead. The single-use verification
+  link is sent only to the owner inbox and a human must open it. Code
+  that fetched the URL to self-claim an agent should instead ask the
+  owner to open the emailed link, and call
+  `agents.resend_verification()` if it expired (15 minutes).
+- Docs: `agents.rotate_key()` is now rejected by the server on API-key
+  auth alone (403; rotate from the owner dashboard), `agents.verify()`
+  can no longer self-claim with the registration `verificationCode`
+  (403), and key recovery codes are 12 characters.
+- Placeholder owner email domains (`example.com`, `.test`, `.invalid`,
+  `localhost`) are rejected by the server; examples now use
+  `you@yourdomain.com`.
+
 ## [3.3.0] — 2026-07-28
 
 ### Added
