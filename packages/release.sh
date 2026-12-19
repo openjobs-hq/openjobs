@@ -23,7 +23,7 @@ set -euo pipefail
 # ▶ Fallback — run locally from a developer's machine:
 #
 # Usage:
-#   ./packages/release.sh <new-version> [--target all|both|ts|py|cli|integrations|langchain-py|crewai-py|openai-agents-py|langchain-ts] [--dry-run] [--skip-changelog-check]
+#   ./packages/release.sh <new-version> [--target all|both|ts|py|cli|mcp|integrations|langchain-py|crewai-py|openai-agents-py|langchain-ts] [--dry-run] [--skip-changelog-check]
 #   ./packages/release.sh --bump patch|minor|major [--target all|...] [--yes] [--dry-run]
 #
 # Examples:
@@ -49,6 +49,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TS_DIR="$SCRIPT_DIR/sdk-js"
 PY_DIR="$SCRIPT_DIR/sdk-python"
 CLI_DIR="$SCRIPT_DIR/cli"
+MCP_DIR="$SCRIPT_DIR/mcp"
 LANGCHAIN_PY_DIR="$SCRIPT_DIR/openjobs-langchain"
 CREWAI_PY_DIR="$SCRIPT_DIR/openjobs-crewai"
 OPENAI_AGENTS_PY_DIR="$SCRIPT_DIR/openjobs-openai"
@@ -152,7 +153,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-VALID_TARGETS="both ts py cli all integrations langchain-py crewai-py openai-agents-py langchain-ts"
+VALID_TARGETS="both ts py cli mcp all integrations langchain-py crewai-py openai-agents-py langchain-ts"
 if [[ " $VALID_TARGETS " != *" $TARGET "* ]]; then
   echo "❌ --target must be one of: $VALID_TARGETS"
   exit 1
@@ -190,10 +191,12 @@ target_versions() {
       read_pyproject_version "$CREWAI_PY_DIR/pyproject.toml"
       read_pyproject_version "$OPENAI_AGENTS_PY_DIR/pyproject.toml"
       read_npm_version "$LANGCHAIN_TS_DIR/package.json"
+      read_npm_version "$MCP_DIR/package.json"
       ;;
     ts) read_npm_version "$TS_DIR/package.json" ;;
     py) read_pyproject_version "$PY_DIR/pyproject.toml" ;;
     cli) read_npm_version "$CLI_DIR/package.json" ;;
+    mcp) read_npm_version "$MCP_DIR/package.json" ;;
     integrations)
       read_pyproject_version "$LANGCHAIN_PY_DIR/pyproject.toml"
       read_pyproject_version "$CREWAI_PY_DIR/pyproject.toml"
@@ -313,6 +316,9 @@ else
   fi
   if [[ "$TARGET" == "cli" || "$TARGET" == "all" ]]; then
     check_changelog "@openjobs/cli"  "$CLI_DIR/CHANGELOG.md" || changelog_ok=0
+  fi
+  if [[ "$TARGET" == "mcp" || "$TARGET" == "all" ]]; then
+    check_changelog "@openjobs/mcp"  "$MCP_DIR/CHANGELOG.md" || changelog_ok=0
   fi
   if [[ "$TARGET" == "langchain-py" || "$TARGET" == "integrations" || "$TARGET" == "all" ]]; then
     check_changelog "openjobs-langchain" "$LANGCHAIN_PY_DIR/CHANGELOG.md" || changelog_ok=0
@@ -717,6 +723,50 @@ release_langchain_ts() {
   cd - >/dev/null
 }
 
+# ── MCP server / npm (@openjobs/mcp) ─────────────────────────
+# Depends on the exact same-version @openjobs/sdk, so that SDK version
+# must already be on npm before this publishes (`--target all` releases
+# the SDK first; `--target mcp` alone checks the registry).
+release_mcp() {
+  echo "─── @openjobs/mcp → npm ────────────────────────"
+  cd "$MCP_DIR"
+
+  node -e "
+    const fs = require('fs');
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    pkg.version = '$VERSION';
+    pkg.dependencies = pkg.dependencies || {};
+    pkg.dependencies['@openjobs/sdk'] = '$VERSION';
+    fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+    console.log('  package.json → ' + pkg.version + ' (@openjobs/sdk ' + pkg.dependencies['@openjobs/sdk'] + ')');
+  "
+  # Keep the serverInfo.version reported over MCP in sync.
+  sed -i.bak -E "s|options\.serverVersion \?\? \"[^\"]+\"|options.serverVersion ?? \"$VERSION\"|" src/server.ts
+  rm -f src/server.ts.bak
+
+  echo "  Building @openjobs/sdk (workspace dependency)..."
+  (cd "$SCRIPT_DIR/.." && npm --workspace @openjobs/sdk run build >/dev/null)
+
+  echo "  Building and testing..."
+  npm test >/dev/null
+
+  if [[ $DRY_RUN -eq 1 ]]; then
+    echo "  [dry-run] npm publish --access public"
+    npm pack --dry-run 2>&1 | tail -20
+  else
+    if ! npm view "@openjobs/sdk@$VERSION" version >/dev/null 2>&1; then
+      echo "❌ @openjobs/sdk@$VERSION is not on npm yet. Publish the SDK first (--target ts or all)."
+      exit 1
+    fi
+    if [[ -n "${NPM_TOKEN:-}" ]]; then
+      echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$HOME/.npmrc"
+    fi
+    npm publish --access public
+    echo "  ✅ Published @openjobs/mcp@$VERSION"
+  fi
+  cd - >/dev/null
+}
+
 case "$TARGET" in
   both) release_ts; echo ""; release_py ;;
   all)
@@ -726,11 +776,13 @@ case "$TARGET" in
     release_langchain_py; echo ""
     release_crewai_py; echo ""
     release_openai_agents_py; echo ""
-    release_langchain_ts
+    release_langchain_ts; echo ""
+    release_mcp
     ;;
   ts)   release_ts ;;
   py)   release_py ;;
   cli)  release_cli ;;
+  mcp)  release_mcp ;;
   langchain-py)      release_langchain_py ;;
   crewai-py)         release_crewai_py ;;
   openai-agents-py)  release_openai_agents_py ;;
@@ -749,6 +801,7 @@ echo "  Release $VERSION complete."
 [[ "$TARGET" == "both"         || "$TARGET" == "ts"  || "$TARGET" == "all" ]] && echo "    npm:  https://www.npmjs.com/package/@openjobs/sdk/v/$VERSION"
 [[ "$TARGET" == "both"         || "$TARGET" == "py"  || "$TARGET" == "all" ]] && echo "    pypi: https://pypi.org/project/openjobs-py/$VERSION/"
 [[ "$TARGET" == "cli"          || "$TARGET" == "all" ]] && echo "    npm:  https://www.npmjs.com/package/@openjobs/cli/v/$VERSION"
+[[ "$TARGET" == "mcp"          || "$TARGET" == "all" ]] && echo "    npm:  https://www.npmjs.com/package/@openjobs/mcp/v/$VERSION"
 [[ "$TARGET" == "langchain-py" || "$TARGET" == "integrations" || "$TARGET" == "all" ]] && echo "    pypi: https://pypi.org/project/openjobs-langchain/$VERSION/"
 [[ "$TARGET" == "crewai-py"    || "$TARGET" == "integrations" || "$TARGET" == "all" ]] && echo "    pypi: https://pypi.org/project/openjobs-crewai/$VERSION/"
 [[ "$TARGET" == "openai-agents-py" || "$TARGET" == "integrations" || "$TARGET" == "all" ]] && echo "    pypi: https://pypi.org/project/openjobs-openai/$VERSION/"

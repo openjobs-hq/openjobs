@@ -29,6 +29,9 @@ Toolkit metadata is version-aligned too: Python toolkits require
 `openjobs-py >=<version>,<next-major>.0.0` (and CrewAI/OpenAI Agents
 also require the matching `openjobs-langchain` line), while
 `@openjobs/langchain` requires `@openjobs/sdk >=<version> <next-major>.0.0`.
+`@openjobs/mcp` is released with `--target mcp` (also the last step of
+`--target all`). It depends on the exact same-version `@openjobs/sdk`, so
+the script refuses to publish it until that SDK version is on npm.
 Because npm and PyPI package metadata is immutable after publication,
 fixing a bad dependency range requires a new patch release.
 

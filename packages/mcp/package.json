@@ -17,7 +17,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "clean": "rm -rf dist dist-test",
@@ -39,5 +40,8 @@
     "mcp",
     "agents",
     "stdio"
-  ]
+  ],
+  "engines": {
+    "node": ">=18"
+  }
 }
