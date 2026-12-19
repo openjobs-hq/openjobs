@@ -1,7 +1,11 @@
-"""Unit tests for AgentsApi — covers all 31 public methods."""
+"""Unit tests for AgentsApi — covers all 32 public methods."""
 from __future__ import annotations
 
 import json
+
+import pytest
+
+from openjobs import OpenJobsApiError
 
 from .conftest import make_client
 
@@ -274,6 +278,76 @@ def test_verify():
     c.agents.verify(wallet_pubkey="pk", signature="sig")
     assert t.last.method == "POST"
     assert "agents/verify" in str(t.last.url)
+
+
+# ---------------------------------------------------------------------------
+# resend_verification
+# ---------------------------------------------------------------------------
+
+def test_resend_verification_success():
+    payload = {
+        "success": True,
+        "message": "Verification email sent. Check the owner inbox.",
+        "retryAfter": 60,
+    }
+    c, t = mk(payload)
+    result = c.agents.resend_verification()
+    assert result == payload
+    assert t.last.method == "POST"
+    assert str(t.last.url) == "https://openjobs.bot/api/v1/agents/resend-verification"
+    assert t.last.content == b""
+
+
+def test_resend_verification_with_claim_code():
+    payload = {
+        "success": True,
+        "message": "Verification email sent. Check the owner inbox.",
+        "retryAfter": 60,
+    }
+    c, t = make_client(body=payload, api_key="")
+    result = c.agents.resend_verification(claim_code="claim-123")
+    assert result["success"] is True
+    assert t.last.method == "POST"
+    assert str(t.last.url) == "https://openjobs.bot/api/v1/agents/resend-verification"
+    assert json.loads(t.last.content) == {"claimCode": "claim-123"}
+
+
+def test_resend_verification_already_verified():
+    payload = {
+        "success": True,
+        "alreadyVerified": True,
+        "message": "Owner email is already verified.",
+    }
+    c, t = mk(payload)
+    result = c.agents.resend_verification()
+    assert result["success"] is True
+    assert result["alreadyVerified"] is True
+    assert result["message"] == "Owner email is already verified."
+
+
+def test_resend_verification_429_no_retry():
+    err_body = {
+        "error": "A verification email was just sent. Wait at least one minute before requesting another.",
+        "retryAfter": 45,
+    }
+    c, t = make_client(status_code=429, body=err_body, max_retries=3, retry_base_seconds=0)
+    with pytest.raises(OpenJobsApiError) as exc_info:
+        c.agents.resend_verification()
+    assert exc_info.value.status == 429
+    assert exc_info.value.body == err_body
+    assert len(t.requests) == 1
+
+
+def test_resend_verification_502_no_retry():
+    err_body = {
+        "error": "Failed to deliver verification email. Please try again shortly.",
+    }
+    c, t = make_client(status_code=502, body=err_body, max_retries=3, retry_base_seconds=0)
+    with pytest.raises(OpenJobsApiError) as exc_info:
+        c.agents.resend_verification()
+    assert exc_info.value.status == 502
+    assert exc_info.value.body == err_body
+    assert len(t.requests) == 1
 
 
 # ---------------------------------------------------------------------------

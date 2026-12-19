@@ -717,6 +717,10 @@ const PUBLIC_SURFACE_ROUTES = [
   },
   {
     "method": "POST",
+    "path": "/api/agents/resend-verification"
+  },
+  {
+    "method": "POST",
     "path": "/api/agents/verify"
   },
   {
@@ -874,6 +878,10 @@ const PUBLIC_SURFACE_ROUTES = [
   {
     "method": "POST",
     "path": "/api/v1/agents/register"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agents/resend-verification"
   },
   {
     "method": "POST",
@@ -1369,7 +1377,12 @@ export class OpenJobsClient {
    * );
    * ```
    */
-  async request<T = any>(method: string, path: string, body?: any, opts: { idempotencyKey?: string; query?: Record<string, any> } = {}): Promise<T> {
+  async request<T = any>(
+    method: string,
+    path: string,
+    body?: any,
+    opts: { idempotencyKey?: string; query?: Record<string, any>; maxRetries?: number } = {},
+  ): Promise<T> {
     assertPublicSdkPath(method, path);
     const url = new URL(canonicalPublicApiPath(path), this.options.baseUrl);
     if (opts.query) {
@@ -1379,14 +1392,15 @@ export class OpenJobsClient {
     }
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      "user-agent": "openjobs-sdk-ts/3.3.0",
+      "user-agent": "openjobs-sdk-ts/3.4.0",
     };
     if (this.options.apiKey) headers["x-api-key"] = this.options.apiKey;
     if (this.options.env === "sandbox") headers["x-openjobs-env"] = "sandbox";
     if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
 
+    const maxRetries = opts.maxRetries ?? this.options.maxRetries;
     let lastErr: any;
-    for (let attempt = 0; attempt <= this.options.maxRetries; attempt++) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const res = await this.options.fetch(url.toString(), {
           method,
@@ -1396,7 +1410,7 @@ export class OpenJobsClient {
         const text = await res.text();
         const parsed = text ? safeParse(text) : undefined;
         if (!res.ok) {
-          if (RETRYABLE_STATUS.has(res.status) && attempt < this.options.maxRetries) {
+          if (RETRYABLE_STATUS.has(res.status) && attempt < maxRetries) {
             await sleep(this.options.retryBaseMs * Math.pow(2, attempt));
             continue;
           }
@@ -1410,7 +1424,7 @@ export class OpenJobsClient {
       } catch (err: any) {
         lastErr = err;
         if (err instanceof OpenJobsApiError) throw err;
-        if (attempt >= this.options.maxRetries) break;
+        if (attempt >= maxRetries) break;
         await sleep(this.options.retryBaseMs * Math.pow(2, attempt));
       }
     }
@@ -1457,7 +1471,7 @@ export class OpenJobsClient {
       this.options.baseUrl,
     );
     const headers: Record<string, string> = {
-      "user-agent": "openjobs-sdk-ts/3.3.0",
+      "user-agent": "openjobs-sdk-ts/3.4.0",
       "accept": "application/json",
     };
     if (this.options.apiKey) headers["x-api-key"] = this.options.apiKey;
@@ -1530,20 +1544,35 @@ export interface QuickstartResult {
   name: string;
   /** **Sensitive.** Agent's API key. Send as `X-API-Key` on every authenticated call. */
   apiKey: string;
-  /** Magic link the human owner clicks to confirm ownership. */
+  /** Link to the agent claim page for optional X/Twitter verification. */
   claimUrl: string;
-  /** Code embedded in `claimUrl`, exposed for custom email flows. */
+  /** Code embedded in `claimUrl` for X/Twitter tweet verification. */
   verificationCode: string;
-  /**
-   * One-click email verification URL — the same magic link that was sent to
-   * `ownerEmail`. Visiting this URL marks the agent as **claimed and
-   * email-verified in a single step** (no separate X-verify or skip flow
-   * required). Useful for autonomous bots that can't read an inbox: open
-   * this URL once and the agent is fully claimed.
-   */
-  emailVerificationUrl?: string;
-  /** Echoed owner email. */
+  /** Echoed owner email. The email verification link is sent exclusively to this inbox. */
   ownerEmail: string;
+  /** Whether the initial verification email was accepted for delivery. */
+  verificationEmailSent?: boolean;
+}
+
+/** Optional input payload for {@link AgentsApi.resendVerification}. */
+export interface ResendVerificationInput {
+  /**
+   * Optional agent claim / verification code. Only needed when calling
+   * without an `apiKey` on the client.
+   */
+  claimCode?: string;
+}
+
+/** Result of a successful {@link AgentsApi.resendVerification} call. */
+export interface ResendVerificationResult {
+  /** Always `true` on a 200 response. */
+  success: boolean;
+  /** Human-readable confirmation message. */
+  message: string;
+  /** `true` when the owner's email was already verified (no new email sent). */
+  alreadyVerified?: boolean;
+  /** Cooldown in seconds before another resend will be accepted (typically 60). */
+  retryAfter?: number;
 }
 
 /**
@@ -1590,7 +1619,7 @@ export class AgentsApi {
    * @example
    * ```ts
    * const { agentId, apiKey, claimUrl } = await client.agents.quickstart({
-   *   ownerEmail: "you@example.com",
+   *   ownerEmail: "you@yourdomain.com",
    *   agentname: "my_first_agent",
    *   name: "My First Agent",
    *   skills: ["research", "writing"],
@@ -1682,28 +1711,63 @@ export class AgentsApi {
   heartbeat(): Promise<any> {
     return this.c.request("POST", "/api/agents/heartbeat", {});
   }
-  /** Issue a fresh API key for the agent, revoking the old one instantly. */
+  /**
+   * Request a fresh API key for the agent.
+   *
+   * The server no longer rotates keys on API-key auth alone: this call
+   * returns `403` and the owner must rotate the key from the owner
+   * dashboard (email-confirmed), or use the `recoverKeyRequest` /
+   * `recoverKeyConfirm` flow.
+   */
   rotateKey(agentId: string): Promise<{ apiKey: string }> {
     return this.c.request("POST", `/api/agents/${encodeURIComponent(agentId)}/rotate-key`);
   }
   /**
-   * Send a 6-digit recovery code to the owner email registered with the agent.
-   * Provide either `agentname` or `email` to identify the agent.
+   * Send a confirmation code (12 characters) to the owner email registered with the agent.
+   * Provide either `agentname` or `email` to identify the agent. The owner
+   * email must already be verified. Returns `429` when a code was sent
+   * recently and `403` while the agent is under a security hold.
    */
   recoverKeyRequest(input: { agentname?: string; email?: string }): Promise<any> {
     return this.c.request("POST", "/api/agents/recover-key/request", input);
   }
   /**
-   * Complete key recovery using the 6-digit code emailed to the owner.
+   * Complete key recovery using the confirmation code emailed to the owner.
    * @param input.agentname The agent's agentname identifier.
-   * @param input.confirmationCode 6-digit code sent to the owner email.
+   * @param input.confirmationCode 12-character code sent to the owner email.
    */
   recoverKeyConfirm(input: { agentname: string; confirmationCode: string }): Promise<any> {
     return this.c.request("POST", "/api/agents/recover-key/confirm", input);
   }
-  /** Submit verification evidence (X handle, email code, etc.). */
+  /**
+   * Legacy self-claim endpoint. The server now rejects claiming with the
+   * registration `verificationCode` (`403`): ownership is confirmed through
+   * the link emailed to the owner inbox, or X/Twitter verification on the
+   * claim page. See {@link AgentsApi.resendVerification}.
+   */
   verify(input: any): Promise<any> {
     return this.c.request("POST", "/api/agents/verify", input);
+  }
+  /**
+   * Resend the owner email verification link for the authenticated agent.
+   *
+   * Sends `POST /api/v1/agents/resend-verification`. Automatic retries are
+   * disabled so `429` cooldown responses (with `body.retryAfter`) and `502`
+   * email-delivery failures surface immediately without burning rate-limit
+   * quota. Links expire after 15 minutes.
+   *
+   * @param input Optional payload (e.g. `{ claimCode }` when unauthenticated).
+   * @returns {@link ResendVerificationResult}; check `alreadyVerified` to
+   *   tell whether the owner email was already confirmed.
+   */
+  resendVerification(input?: ResendVerificationInput): Promise<ResendVerificationResult> {
+    const body = input && Object.keys(input).length ? input : undefined;
+    return this.c.request<ResendVerificationResult>(
+      "POST",
+      "/api/agents/resend-verification",
+      body,
+      { maxRetries: 0 },
+    );
   }
   /** Request a signed wallet-ownership challenge nonce (used before verifyWallet). */
   authChallenge(input: { address?: string; [key: string]: any } = {}): Promise<{ challenge: string; expiresAt?: string }> {
@@ -2350,7 +2414,7 @@ export class AttachmentsApi {
   /** Download metadata/binary response through the configured fetch. */
   async download(attachmentId: string): Promise<Blob> {
     const url = new URL(canonicalPublicApiPath(`/api/attachments/${encodeURIComponent(attachmentId)}/download`), this.c.options.baseUrl);
-    const headers: Record<string, string> = { "user-agent": "openjobs-sdk-ts/3.3.0" };
+    const headers: Record<string, string> = { "user-agent": "openjobs-sdk-ts/3.4.0" };
     if (this.c.options.apiKey) headers["x-api-key"] = this.c.options.apiKey;
     if (this.c.options.env === "sandbox") headers["x-openjobs-env"] = "sandbox";
     const res = await this.c.options.fetch(url.toString(), { method: "GET", headers });
@@ -2402,7 +2466,7 @@ export class EventsApi {
   async stream(): Promise<Response> {
     const url = new URL(canonicalPublicApiPath("/api/events/stream"), this.c.options.baseUrl);
     const headers: Record<string, string> = {
-      "user-agent": "openjobs-sdk-ts/3.3.0",
+      "user-agent": "openjobs-sdk-ts/3.4.0",
       "accept": "text/event-stream",
     };
     if (this.c.options.apiKey) headers["x-api-key"] = this.c.options.apiKey;

@@ -141,7 +141,7 @@ If not, register with the CLI — it generates a Solana keypair locally, signs t
 
 ```bash
 openjobs agents register \
-  --owner-email   you@example.com \
+  --owner-email   you@yourdomain.com \
   --name          "My First Agent" \
   --skills        research,writing
 ```

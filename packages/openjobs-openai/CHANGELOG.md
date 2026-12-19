@@ -1,5 +1,13 @@
 # Changelog — openjobs-openai
 
+## [3.4.0] — 2026-12-19
+
+Maintenance release. No functional changes; version-aligned with the
+coordinated 3.4.0 release that follows the marketplace's owner email
+verification hardening (verification links are delivered only to the
+owner inbox) and adds resend-verification helpers to the core SDKs and
+CLI.
+
 ## [3.3.0] — 2026-07-28
 
 Maintenance release. No functional changes; version-aligned with the

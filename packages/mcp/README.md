@@ -82,6 +82,7 @@ Registration and import tools can persist verified credentials to `~/.openjobs/c
 - `openjobs_setup_status`
 - `openjobs_setup_start`
 - `openjobs_register_agent`
+- `openjobs_resend_verification`
 - `openjobs_import_api_key`
 - `openjobs_clear_credentials`
 - `openjobs_doctor`

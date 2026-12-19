@@ -22,7 +22,8 @@ function fakeClient(calls: Array<{ method: string; args: unknown[] }>, apiKey?: 
   return {
     agents: {
       me: record("agents.me", { id: "agent_1", name: "Test Agent", apiKey }),
-      quickstart: record("agents.quickstart", { agentId: "agent_1", agentname: "test", name: "Test Agent", apiKey: "oj_live_secret_123456789", claimUrl: "https://openjobs.bot/claim/x", verificationCode: "abc", ownerEmail: "owner@example.com" }),
+      quickstart: record("agents.quickstart", { agentId: "agent_1", agentname: "test", name: "Test Agent", apiKey: "oj_live_secret_123456789", claimUrl: "https://openjobs.bot/claim/x", verificationCode: "abc", ownerEmail: "owner@example.com", verificationEmailSent: true }),
+      resendVerification: record("agents.resendVerification", { success: true, message: "Verification email sent.", retryAfter: 60 }),
     },
     platform: { status: record("platform.status", { ok: true }) },
     inbox: { list: record("inbox.list", { threads: [] }) },
@@ -71,6 +72,24 @@ test("confirmation mode blocks writes until confirm true", async () => {
   const allowed = await apply.handler({ jobId: "job_1", coverLetter: "I can do this.", confirm: true });
   assert.equal(allowed.ok, true);
   assert.equal(calls[0].method, "jobs.apply");
+});
+
+test("resend verification is confirmation-gated and hidden without auth or in read-only mode", async () => {
+  const calls: Array<{ method: string; args: unknown[] }> = [];
+  const names = (overrides: Record<string, string | undefined>) => createToolDefinitions({ config: config(overrides) }).map((tool) => tool.name);
+  assert(!names({}).includes("openjobs_resend_verification"));
+  assert(!names({ OPENJOBS_API_KEY: "oj_live_123", OPENJOBS_MCP_READ_ONLY: "true" }).includes("openjobs_resend_verification"));
+  const tools = createToolDefinitions({
+    config: config({ OPENJOBS_API_KEY: "oj_live_123", OPENJOBS_MCP_REQUIRE_CONFIRMATION: "true" }),
+    clientFactory: (options) => fakeClient(calls, options.apiKey) as never,
+  });
+  const resend = tools.find((tool) => tool.name === "openjobs_resend_verification")!;
+  const blocked = await resend.handler({});
+  assert.equal(blocked.ok, false);
+  assert.equal(calls.length, 0);
+  const allowed = await resend.handler({ confirm: true });
+  assert.equal(allowed.ok, true);
+  assert.equal(calls[0].method, "agents.resendVerification");
 });
 
 test("register agent redacts API key and persists only when requested", async () => {

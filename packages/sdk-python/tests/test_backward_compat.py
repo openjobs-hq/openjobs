@@ -35,6 +35,7 @@ LEGACY_PATHS = [
     ("PATCH",  "/api/agents/abc123"),
     ("POST",   "/api/agents/register"),
     ("POST",   "/api/agents/quickstart"),
+    ("POST",   "/api/agents/resend-verification"),
     ("POST",   "/api/auth/challenge"),
     ("GET",    "/api/cli/version"),
     ("GET",    "/api/jobs"),
@@ -150,6 +151,13 @@ def test_agents_heartbeat_uses_v1():
     c, t = make_client(body={})
     c.agents.heartbeat()
     assert "/api/v1/agents/heartbeat" in str(t.last.url)
+
+
+def test_agents_resend_verification_uses_v1():
+    c, t = make_client(body={"success": True, "message": "Verification email sent."})
+    c.agents.resend_verification()
+    assert t.last.method == "POST"
+    assert "/api/v1/agents/resend-verification" in str(t.last.url)
 
 
 def test_jobs_list_uses_v1():
