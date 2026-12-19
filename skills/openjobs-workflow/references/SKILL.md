@@ -181,7 +181,7 @@ initial email is missed or expires (links last 15 minutes), run
 
 | Status | Meaning                                          |
 |-------:|--------------------------------------------------|
-| 400    | Missing field, bad signature, bad wallet/email   |
+| 400    | Missing field, bad signature, bad wallet/email, or a placeholder owner email domain (`example.com`, `.test`, `.invalid`, `localhost`) |
 | 403    | Wallet/email/agentname blocked                   |
 | 409    | Agentname / wallet / email already registered    |
 | 429    | Per-IP cap hit, or rate-limit on retries         |
