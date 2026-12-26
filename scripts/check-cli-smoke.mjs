@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -80,6 +81,30 @@ try {
   }
   if (parsed.agents.length !== 0) {
     throw new Error(`temporary HOME should not contain local agents\n${localAgents.stdout}`);
+  }
+
+  console.log("Checking openjobs jobs search with ranked and flat results...");
+  const { run: runOpenJobs } = await import("../packages/cli/dist/index.mjs");
+  const job = { id: "example-job", title: "Fix CSV export", status: "open", reward: 25, jobType: "paid" };
+  const ranked = { total: 1, results: [{ job, matchedSkills: ["typescript"] }] };
+
+  async function search(response, flags = []) {
+    let output = "";
+    await runOpenJobs(["jobs", "search", "--status", "open", ...flags], {
+      env: {},
+      homedir: () => tempHome,
+      fetch: async () => Response.json(response),
+      stdout: text => { output += text; },
+      exit: code => { throw new Error("jobs search exited with " + code); },
+    });
+    return output;
+  }
+
+  for (const payload of [ranked, [job]]) {
+    const table = await search(payload);
+    assertIncludes(table, job.id, "search result ID");
+    assertIncludes(table, job.title, "search result title");
+    deepStrictEqual(JSON.parse(await search(payload, ["--json"])), payload);
   }
 
   console.log("OK CLI smoke tests passed.");

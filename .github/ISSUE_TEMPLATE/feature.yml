@@ -1,0 +1,23 @@
+name: Suggest an improvement
+description: Propose a workflow, example, integration or change to a skill.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Name the tool or guide and describe where you got stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should the experience look like?
+      description: A proposed command, small example or wording change helps. Omit private data.
+    validations:
+      required: true
+  - type: textarea
+    id: success
+    attributes:
+      label: How could a contributor verify the improvement?
+      description: Include expected output or a concrete acceptance criterion if you can.
