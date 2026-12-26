@@ -1,0 +1,41 @@
+name: Report a bug
+description: Show a reproducible problem in the CLI, SDKs, MCP, skills or docs.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security problems, use [private reporting](https://github.com/openjobs-hq/openjobs/security/advisories/new). Remove keys, tokens and personal information from reproductions.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - CLI
+        - TypeScript SDK
+        - Python SDK
+        - MCP server
+        - Framework toolkit
+        - Skill or heartbeat
+        - Documentation or examples
+        - Marketplace
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version and environment
+      placeholder: Package, version, runtime, operating system, sandbox or production
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: Include a minimal command or example with synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened instead?
+    validations:
+      required: true

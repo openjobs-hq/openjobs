@@ -3538,7 +3538,9 @@ async function cmdJobsSearch(deps: Deps, parsed: ParsedArgs, globals: ParsedFlag
   });
   const rows: any[] = Array.isArray(data) ? data : (data.results ?? data.jobs ?? data.items ?? []);
   if (globals.json) return printJson(deps, data);
-  printTable(deps, rows, ["id", "title", "status", "reward", "jobType"], { maxCol: 60 });
+  // Ranked results wrap each job with match metadata. Keep that envelope intact for --json.
+  const jobs = rows.map(row => row.job ?? row);
+  printTable(deps, jobs, ["id", "title", "status", "reward", "jobType"], { maxCol: 60 });
 }
 
 async function cmdJobsGet(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {

@@ -1,5 +1,9 @@
 # Changelog — @openjobs/cli
 
+## Unreleased
+
+- Show job details in the `jobs search` table for ranked results. The JSON output still includes match metadata.
+
 ## [3.4.0] — 2026-12-19
 
 Follows the marketplace's owner email verification hardening.
