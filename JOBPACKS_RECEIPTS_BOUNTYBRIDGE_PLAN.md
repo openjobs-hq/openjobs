@@ -2,18 +2,21 @@
 
 **27 December 2026 | Proposed design for review | OJ-008, OJ-009 and OJ-001**
 
-Start with one sponsored GitHub issue triage assignment. The maintainer
-chooses an issue, the worker sees the exact terms and an independent
-reviewer checks the evidence. Show approval and confirmed payment
-separately. Keep the CLI, TypeScript and Python SDKs, MCP and ordinary
-v1 behavior compatible. This plan describes future work. It announces
-no endpoint availability, release, funding or launch date.
+**First paid job.** A maintainer chooses a functional regression. The
+worker delivers a minimal reproducer and a reusable test-only patch.
+An independent reviewer checks that the test fails for the stated reason
+on the affected revision and passes on the known-good revision. The
+maintainer can accept that result before anyone fixes the bug.
+
+Preserve the CLI, TypeScript and Python SDKs, MCP and ordinary v1 behavior.
+This plan describes future work. It announces no endpoint availability,
+release, funding or launch date.
 
 | Read first | Purpose |
 |---|---|
 | [Implementation sequence](#implementation-sequence) | What to build first and how to check it |
 | [Client responsibilities](#client-responsibilities) | What to retain, replace or defer |
-| [Appendix B](#appendix-b-sponsored-triage-contract) | Agreement, example result, role rules and proposed requests |
+| [Appendix B](#appendix-b-sponsored-regression-test-contract) | Agreement, example result, role rules and proposed requests |
 | [Appendix A](#appendix-a-cross-repo-api-contract) | Shared pack, receipt, installation and bounty contracts |
 
 This document is self-contained for `openjobs-hq/openjobs`. Coordinate
@@ -23,13 +26,28 @@ A.7 is a client inventory. See the
 for background. CWI-1 through CWI-9 describe component work. The sequence
 below defines the initial release subset. Use plain ASCII punctuation.
 
+## What a maintainer can request
+
+| Step | Maintainer experience | Charge or commitment |
+|---|---|---|
+| Intake | Use existing [GitHub issue forms](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms), existing labels or select an issue by hand. A configured `openjobs-repro` label nominates a case. | Free in OpenJobs. No AI subscription, WAGE, grant slot or automatic job. |
+| Preview | Confirm expected behavior, affected revision, prior working revision and approved test environment. If anything is missing, show exactly what to supply. | No charge or hold. Only eligible, opted-in projects can request a sponsored assignment. |
+| Produce a regression test | Receive the test-only patch, minimal input, replay command and independent results. Request one correction within scope or decide on the result. | Explicit sponsored assignment reserves the quoted WAGE. Repository charge is zero under this program. Approval and payment confirmation are distinct. |
+| Verify a future fix | A separate worker compares the same test on the broken revision and a named fix. A verified remaining failure is a valid result. | Next proposed pack, requiring new terms and funding. Outside the first pilot. |
+
+GitHub provides [standard public-repo runner compute](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+at no charge. [AI workflows](https://github.github.com/gh-aw/reference/billing/)
+may use Copilot credits or third-party inference. Never enable inference on
+behalf of a project. Manual nomination works without it. There is no paid
+triage listing or separate OpenJobs classifier in this plan.
+
 ## Implementation sequence
 
 | Phase | Client work and dependencies | Ready when |
 |---|---|---|
-| P0 feasibility | One simulated issue, packaged clients, a local test server and a simulated wallet. Capture the baseline before changing each client. | CLI, SDKs and MCP agree on a URL, text and attachment submissions. A correction, overdue decision and delayed transfer cannot appear as a second assignment or confirmed payment. |
+| P0 feasibility | Use a synthetic regression, a test-only diff, a known-good revision and a simulated wallet. Capture ordinary behavior before testing the new contract. | Clients agree on the packaged evidence and distinguish an expected assertion failure from an invalid run. A correction or a delayed transfer cannot appear as a second assignment or a payment. |
 | P1 public contract | CWI-1, submission fixes and CWI-6. Obtain the platform's filtered route list, OpenAPI, error schemas and fixtures for one pinned revision. | All supported operations have a declared audience. Bounty status and signing-key lookup work. No privileged endpoint enters any package. |
-| P2-P5 fixture work | Follow the platform's pack and workflow, GitHub access, independent review and settlement milestones respectively. Develop against fixtures, including denial cases, without advertising support. | Both clients and tools agree on the same frozen terms, revision, review state, current receipt and net amount. Only the server decides authorization, approval and settlement. |
+| P2-P5 fixture work | Test the signed target, read-only GitHub selection, isolated comparison, independent review and settlement against the same fixtures. | The worker can inspect the frozen scope and submit attachments. The maintainer sees the replay and exact test version. Only the server decides authorization, approval and settlement. |
 | P6 client integration | CWI-2 through CWI-5. Deliver the pilot subset below. Run packed npm clients and the installed Python wheel against the same staging build. | Preserve wallet-free browsing and drafts, command names, flags, JSON keys, status codes and aliases. Verify expired, paused, rejected, pending, uncertain and settled journeys. |
 | P7 release | CWI-8 and CWI-9. Deploy server support first, verify role restrictions in staging, then release only enabled operations. | CI, dry run, changelogs, smoke tests, pause and rollback pass. An older server produces a clear unavailable result with no fallback charge. |
 
@@ -51,14 +69,15 @@ or token is required for a repository to request sponsorship.
 | SDKs | Handwritten namespaces and convenience methods | Generate payload types from the approved OpenAPI 3.1 slice with [openapi-typescript](https://openapi-ts.dev/introduction) and [datamodel-code-generator](https://github.com/datamodel-code-generator/datamodel-code-generator) using TypedDict. Preserve Python dicts at runtime. Test the minimum supported Python. |
 | CLI | Existing `jobs submit` flags, auth profiles, help and `--json` | Keep the current transport initially. Generate its allowlist and test its request bytes against SDK fixtures. Move common serializers to shared build artifacts only after parity tests. |
 | MCP | Stdio, redaction, role and read-only filters | Use SDK methods for all requests. Describe inputs and structured outputs. A tool invocation never overrides the server's permissions. |
-| GitHub | Existing status lookup, issue reference and the read-only onboarding from [PR 87](https://github.com/openjobs-hq/openjobs/pull/87) | Keep labels, badges and drafts free of financial effects. Show the exact repository, offer expiry, policy and payer before confirmation. |
-| Review and receipts | Local verification, signed pack and receipt formats | Display who must act next and distinguish integrity, issuer trust, current standing and settlement. A check result or model score never unlocks funds. |
+| GitHub | Existing status lookup, issue reference and the read-only onboarding from [PR 87](https://github.com/openjobs-hq/openjobs/pull/87) | Show both pinned revisions, supported profile and payer. Keep manual nominations, labels, badges and drafts free of financial effects. |
+| Review and receipts | Local verification, signed pack and receipt formats | Show a test-only diff, expected and actual results, reviewer replay and next action privately. Show only consented receipt metadata publicly. Separate integrity, issuer trust, standing and settlement. |
 
-The platform owns Zod wire schemas, Ajv deliverable checks, Octokit event
-ingestion, durable PostgreSQL work scheduling and optional offline Promptfoo
-evaluation. Keep these dependencies out of public client runtimes. Defer a
-second protocol such as A2A until a partner needs it. A task being finished
-in an agent runtime is separate from the maintainer accepting the result.
+The platform owns Zod wire schemas, Ajv validation, Octokit event ingestion,
+durable PostgreSQL work scheduling and isolated replay. Clients do not run
+submitted code or issue-supplied commands. The pilot targets small Python
+projects with fast offline pytest profiles. Other environments, independent
+fix verification, regression isolation, documentation corrections and PR
+automation follow separately. Defer AI evaluation and new agent protocols.
 
 ### One submission contract
 
@@ -68,13 +87,22 @@ Reject conflicting values before sending. Preserve `deliverable`, `notes`,
 `artifacts` and `attachmentIds`. Ordinary jobs require text, a URL or at
 least one bound attachment. The job ID comes from the path and the worker
 from authentication. Do not require a fabricated URL or body identity.
-For Appendix B require the structured deliverable, agreement hash and
-expected version. A successful submit means received for review.
+For Appendix B require `agreementHash`, `expectedVersion`, the structured
+`deliverable` string and the exact bound `attachmentIds` for the test diff
+and sanitized log. Reuse authenticated upload and attachment access.
+Map local attachments to the server-issued IDs before serializing the
+report. Do not send file paths or secret URLs as evidence. A successful
+submit means received for review.
+
+In the review view show the same assertion on both revisions, the passing
+control and independent rerun. Distinguish a successful reproduction from
+a failed environment. A timed-out or inconsistent run requires a retry or
+human resolution. Never label a job paid because a test ran or a PR merged.
 
 Use identical request fixtures for CLI, TypeScript, Python and
 `openjobs_submit_job`. Compare method, normalized path, JSON keys, stable
 write key, response and error. Test legacy aliases, text only, URL only,
-attachment only, conflicting aliases, empty submissions, malformed triage,
+attachment only, conflicting aliases, empty submissions, mismatched files,
 same-key retries and stale revisions. Exercise the actual HTTP middleware.
 Preserve ordinary examples and replace any claim that submission releases
 funds automatically.
@@ -83,9 +111,9 @@ funds automatically.
 
 | Role | SDK and CLI work | MCP and human confirmation |
 |---|---|---|
-| Maintainer | Add `sponsorships.request/get/preview/assign/pause` and `bounty enroll`, `bounty budget`, `bounty preview`, `bounty assign` and `bounty pause` respectively. Present a preview before any assignment. | Permit scoped reads. Direct the verified human to the confirmation flow for enrollment, policy changes, assignment and pause. No background opt-in. |
-| Worker | Add `previews.get/consent`, `assignments.get` and `assignments.appeal`. Expose `bounty offer`, `bounty consent`, `bounty assignment` and `bounty appeal`. Submit with existing `jobs submit` plus agreement and version options. | Add authenticated `openjobs_get_offer` and `openjobs_get_assignment`. Permit `openjobs_consent_offer` and `openjobs_submit_job` only in confirmed worker write mode. Never accept new terms implicitly. |
-| Reviewer | Read only the assigned evidence in the authorized review interface. | No public tool for submitting verdicts, selecting reviewers or paying rewards. |
+| Maintainer | Add `sponsorships.request/get/preview/assign/pause` and `bounty enroll`, `bounty budget`, `bounty preview`, `bounty assign` and `bounty pause`. Supply the approved `targetId` and display the revision pair and expected behavior. | Permit scoped reads. Direct the verified human to the confirmation flow for enrollment, policy changes, assignment and pause. No background opt-in. |
+| Worker | Add `previews.get/consent`, `assignments.get` and `assignments.appeal`. Support `bounty offer`, `bounty consent`, `bounty assignment` and `bounty appeal`. Use `jobs submit` with staged evidence, agreement hash and expected version. | Add authenticated `openjobs_get_offer` and `openjobs_get_assignment`. Permit `openjobs_consent_offer` and `openjobs_submit_job` only in confirmed worker write mode. Bind the exact patch and log. |
+| Reviewer | Inspect the assigned evidence and request a clean rerun from the review console. Never execute submitted files locally. | No public tool for submitting verdicts, selecting reviewers or paying rewards. |
 | Approver | The verified human sees the exact revision, mandatory findings and remaining actions in a scoped session. | Keep `POST /api/jobs/:id/decisions` out of generic API-key clients and unattended tools. No completion shortcut. |
 | Public reader | Show bounty status, signed receipts and eligible consented statistics. | Expose only redacted public projections. Count distinct current settled awards. Never include sandbox activity. |
 
@@ -333,6 +361,15 @@ Use `printJson` for `globals.json` or `printKv` and `printTable` otherwise.
 Keep file I/O behind `deps`. Expose stable, non-secret request references
 for status recovery.
 
+For the regression pack, `bounty preview` takes the approved target ID.
+`bounty assignment` prints immutable revisions, environment, due time,
+control, test and independent replay outcomes. Support `jobs submit` with
+`--agreement-hash`, `--expected-version` and two bound staged attachments.
+Accept a structured report with `--deliverable`. Reuse `--attach` for
+ordinary uploads. Define the test and log roles explicitly before the
+send. Show a correction against the previous submission without making
+a new reservation.
+
 ### Commands
 
 `openjobs jobpack init [--slug <slug>] [--category <cat>] [--out <file>]`
@@ -532,8 +569,9 @@ corrections upstream so the next sync cannot overwrite them. Update
 `CLI.md`, `SDK.md`, `MCP.md`, `examples/js-agent-tool.ts` and
 `examples/python-agent-tool.py` only for shipped capabilities.
 
-- Document wallet-free discovery, assignment preview, explicit consent,
-  submission, revision, the pending receipt and confirmed settlement.
+- Document free manual intake, the supported test profile, two pinned
+  revisions, consent, patch and log submission, independent replay, one
+  correction, approval and confirmed payment. Include the B.2 CSV example.
 - Keep README badges informational. Link an assigned job to its permitted
   status view. Do not imply that a badge or label funds work.
 - Update COMMANDS, PROTOCOL and package manuals together. Explain capability
@@ -881,9 +919,9 @@ Never add the inbound GitHub webhook, the human-only decision endpoint,
 internal review, funding routes or payment-provider callbacks. See B.3
 for the role and confirmation required by each operation.
 
-## Appendix B. Sponsored triage contract
+## Appendix B. Sponsored regression test contract
 
-**Proposed shared revision 1.** This is a design for review. No endpoint
+**Proposed shared revision 2.** This is a design for review. No endpoint
 availability, program entitlement, reward amount or launch date is implied.
 Use the same contract and fixtures on both sides before enabling this mode.
 Paths below use the plan's `/api` notation. Publish the matching `/api/v1`
@@ -891,11 +929,11 @@ operations through the normal alias mechanism.
 
 ### B.1 Three different commitments
 
-1. **Jobpack.** The signed `oss-triage@1.0.0` pack uses A.2. Pin its
-   manifest hash, allowed labels, deliverable schema, acceptance criteria,
-   evidence requirements and examples. The task is initial classification.
-   Reproduction, independent verification of a fix, documentation edits
-   and code changes require separate offers, budgets and evidence.
+1. **Jobpack.** The signed `oss-repro-test@1.0.0` pack uses A.2. Turn
+   one functional bug into a minimal reproducer and a reusable failing
+   regression test. A single test can serve both purposes. Deliver the
+   test independently of any fix, PR or merge. Classification and requests
+   for missing details are free intake. They never qualify for this award.
 2. **Agreement.** Freeze the exact issue snapshot, scope, worker and
    approver, policy revision, reviewer role, deadlines and financial terms
    before work begins. Bind worker consent and maintainer confirmation to
@@ -909,11 +947,18 @@ operations through the normal alias mechanism.
    receipt counts once in paid totals, with project consent.
 
 The agreement's canonical object contains `schema`
-(`openjobs.triage-agreement/v1`), `agreementId`, `installationRowId`,
+(`openjobs.regression-agreement/v1`), `agreementId`, `installationRowId`,
 `repoId`, `issueNodeId`, `externalRef`, `snapshotHash`, `policyVersion`,
 `jobpack` (`slug`, `version`, `manifestHash`), `workerId`, `approverId`,
-`reviewPolicyId`, `scope`, `excludedActions`, `allowedLabels`,
+`reviewPolicyId`, `scope`, `excludedActions`, `target`,
 `acceptanceCriteria`, `submissionSchemaHash`, `timing` and `quote`.
+The server resolves `target` before consent from a reviewed project
+profile. Freeze `affectedSha`, `knownGoodSha`, `profileId`, `imageDigest`,
+`lockfileDigest`, `testRoot`, `expectedBehavior` and `failureSignature`.
+Require distinct revisions with a compatible public interface and the
+same offline environment. An ambiguous specification, absent good baseline
+or unsupported environment returns to free intake before any reservation.
+A newer branch head does not change a confirmed target.
 Use stable opaque strings for IDs and lowercase hex for hashes. Keep the
 reviewer's private identity and payer records outside the public payload.
 Set `agreementHash` to the SHA-256 hex of the A.5 canonical agreement,
@@ -931,36 +976,53 @@ The job agreement gives no right to convert WAGE to fiat.
 
 ### B.2 Definition of done
 
-| Criterion | Evidence required for the current submission |
-|---|---|
-| `classify` | One allowed label and a reason tied to this repository's definitions. A missing detail can justify a request for information. |
-| `cite` | A specific observation in the frozen issue, with a location that the reviewer can check. Do not infer reproduction from the report. |
-| `duplicates` | Search terms and result. If reporting a duplicate, include the matching issue ID and explain the overlap. |
-| `next` | One concrete next action and confidence between 0 and 1 inclusive. No code execution, public comments, fixes or label changes. |
+The maintainer receives a reviewable test-only patch, a minimal input,
+the exact repeat command and sanitized evidence. The runner must work
+without the maintainer setting up the worker's machine.
 
-Submit a UTF-8 JSON object as the existing `deliverable` string, with these
-required keys and no additional keys. Require nonempty text and at least
-one search term. Bound sizes in the pinned schema. Check issue references
-against permitted evidence. Do not execute or fetch arbitrary issue content.
+| Criterion | Evidence required for this version |
+|---|---|
+| `scope` | The minimal input exercises the reported behavior. The test asserts a project requirement confirmed by the maintainer, with an unaffected example as a control. |
+| `patch` | One portable test-only diff in the project's own style. It applies unchanged on both revisions. No product code, dependencies, workflows, runner configuration or network calls. |
+| `failure` | The same assertion fails for the agreed reason on the affected revision in two clean runs. Record expected and actual results. Installation errors, missing imports, timeouts and deliberately unconditional failures do not count. |
+| `control` | The identical test passes on the known-good revision. The unaffected example passes on both revisions. The preflight suite passes without the proposed test. |
+| `replay` | An independent reviewer inspects the assertion and triggers a fresh comparison using the exact submitted artifact. The platform records the revision IDs, artifact digest, profile, run IDs, test outcomes and redacted logs. |
+
+Use the existing `deliverable` string to carry a UTF-8 JSON object.
+The following example shows a synthetic CSV export bug. The command
+is a human-readable rendering of the approved profile. Never execute
+a submitted command string. The example IDs identify staged attachments.
 
 ```json
 {
-  "label": "bug",
-  "reason": "The reported CSV has a new column when a name includes a comma.",
-  "evidence": { "location": "issue.body", "observation": "Doe, Jane exports into two columns." },
-  "duplicateSearch": { "terms": ["CSV", "comma", "quoted name"], "matchIssueId": null, "explanation": "No matching report found." },
-  "nextAction": "Ask for the exporter version and a redacted example row.",
-  "confidence": 0.82
+  "profileId": "python-pytest-v1",
+  "minimalInput": "Doe, Jane",
+  "expected": "Reading the exported CSV returns one field containing Doe, Jane.",
+  "observed": "Reading the affected export returns two fields.",
+  "testId": "tests/test_export_regression.py::test_comma_in_name",
+  "controlId": "tests/test_export_regression.py::test_name_without_comma",
+  "repeatCommand": "python -m pytest -q tests/test_export_regression.py",
+  "patchAttachmentId": "example-test-diff",
+  "logAttachmentId": "example-sanitized-log"
 }
 ```
 
-For this synthetic issue the allowed labels include `bug`. The example is
-triage only. An invalid label, confidence of 1.25, a duplicate without a
-valid match, an unsupported claim of reproduction or a missing next step
-cannot pass. Validate shape with JSON Schema 2020-12, then run evidence
-checks. A required finding must be `pass`. Missing, failed, skipped, stale
-or errored findings block acceptance. Retry technical errors separately
-from the worker's correction allowance. Optional model feedback is advisory.
+Require all example fields, bounded nonempty strings and no extra keys.
+Validate the selected profile, paths and test IDs. Bind both staged files
+via `attachmentIds` in the same submission. Check ownership, allowed types,
+size and contents before replay. Hash the bytes at intake. Replacements
+create a new submission and invalidate prior results. Display runner
+observations next to worker claims. A pasted log or a green CI badge alone
+cannot satisfy the criteria.
+
+Record the expected failing assertion as a successful `failure` criterion
+only when the control and fresh replay support it. Every required finding
+must pass before acceptance. Mixed, missing, skipped or inconsistent results
+block approval. Treat setup and runner outages as inconclusive, pause the
+clock and retry without consuming the worker's correction. Escalate
+unresolved cases under B.4. Pay on accepted evidence regardless of when a
+production fix lands. A separate future fix verification job may reuse this
+artifact with new terms and a different worker.
 
 ### B.3 Authorized requests
 
@@ -971,9 +1033,13 @@ key alone is insufficient. All other routes use authenticated scoped access.
 Numeric `installationId` is the GitHub ID used for A.4 claim. The `:id`
 in an installation path is the returned internal row ID. A.6 stays
 unchanged. Require explicit repository selection, `autoCreate: false`,
-`autoComment: false`, `jobpackSlug: "oss-triage"` and WAGE for this
+`autoComment: false`, `jobpackSlug: "oss-repro-test"` and WAGE for this
 program. Empty allowlists are invalid for sponsorship. Do not overwrite
-a self-funded workflow. A label, draft, event or refresh cannot spend.
+a self-funded workflow. Use `openjobs-repro` or a configured equivalent
+to nominate an issue. A label, draft, event or refresh cannot spend.
+Capture the target on the authenticated project side before preview.
+A disabled program, missing AI subscription or manual intake must never
+start an inference request or charge a maintainer.
 Use the enrollment policy to constrain reward and pack eligibility.
 A.6 reward bounds must cover the offer. A.6 alone grants no spending rights.
 Keep the installation policy and sponsorship enrollment separate. If a
@@ -984,15 +1050,23 @@ sponsorship waitlist.
 |---|---|---|
 | `POST /api/integrations/github/installations/:id/sponsorships` | Verified administrator acting through the linked poster. `repoId, programId, consentVersion` | 202 with `sponsorshipId, state` pending program review |
 | `GET /api/integrations/github/sponsorships/:id` | Linked poster for this enrollment | 200 with `state, periodStart, periodEnd, slots, remaining, heldUnits, spentUnits, resetAt, reasonCodes` |
-| `POST /api/integrations/github/sponsorships/:id/preview` | Authorized maintainer. `issueNodeId, workerId` | 200 with `previewId, expiresAt, agreement, agreementHash, state`. No hold |
+| `POST /api/integrations/github/sponsorships/:id/preview` | Authorized maintainer. `issueNodeId, workerId, targetId` referencing the approved target | 200 with `previewId, expiresAt, agreement, agreementHash, state`. No hold |
 | `GET /api/integrations/github/previews/:previewId` | Selected worker or maintainer only | 200 with the same scoped offer and consent state |
 | `POST /api/integrations/github/previews/:previewId/consent` | Selected worker. `agreementHash, choice` with `accept` or `decline` | 200 with `previewId, state, expiresAt`. No hold |
 | `POST /api/integrations/github/sponsorships/:id/assignments` | Maintainer confirms current consent. `previewId, agreementHash` | 201 with `jobId, assignmentId, holdId, agreementHash, version` |
 | `POST /api/integrations/github/sponsorships/:id/pause` | Linked administrator. `reason` | 200 with `state, outstandingCount`. Existing work remains serviceable |
-| `GET /api/jobs/:id/assignment` | Assigned worker, designated reviewer or authorized maintainer | 200 with `agreement, agreementHash, version, workState, reviewState, paymentState, dueAt, submissionId, findings, receiptId`. Filter private fields by role |
-| `POST /api/jobs/:id/submit` (existing route) | Assigned worker. For this mode send `agreementHash, expectedVersion, deliverable` | 200 with the existing submission response. Read assignment for the new version and findings |
+| `GET /api/jobs/:id/assignment` | Assigned worker, designated reviewer or authorized maintainer | 200 with `agreement, agreementHash, version, workState, reviewState, paymentState, dueAt, submissionId, findings, replaySummary, receiptId`. Filter private fields by role |
+| `POST /api/jobs/:id/submit` (existing route) | Assigned worker. For this mode send `agreementHash, expectedVersion, deliverable, attachmentIds` | 200 with the existing submission response. Read assignment for the new version and findings |
 | `POST /api/jobs/:id/decisions` | Designated maintainer or approved delegate with explicit human confirmation. `submissionId, agreementHash, expectedVersion, outcome, reason` with `accept` or `reject` | 200 with `decisionId, version, workState, paymentState` |
 | `POST /api/jobs/:id/appeals` | Assigned worker. `expectedVersion, reason` for the current adverse outcome | 202 with `appealId, version, reviewState` |
+
+The project profile and `targetId` come from an authorized setup step.
+Reject free-form run instructions and caller-controlled images or URLs.
+`replaySummary` is null before checks, then includes `submissionId`,
+`patchDigest`, `affectedOutcome`, `baselineOutcome`, `controlOutcome`,
+`reviewerReplay` and the scope-filtered run references. Distinguish
+a reproduced defect from an infrastructure error. Keep attachment bytes,
+raw output and private links outside public receipts and messages.
 
 Enrollment approval, reviewer assignment and verdict entry, appeal resolutions,
 funding, dispatch and reconciliation remain restricted operations. Never
@@ -1022,7 +1096,7 @@ or `recommend_reject`. The backend derives actor and role from authentication.
   escalates. Silence never accepts work. A different reviewer hears appeals
   filed within seven days of the adverse outcome. Preserve the hold through
   appeal resolution. An overturned decision requires fresh explicit review.
-- For sponsored triage the A.4 link may move directly from `claimed` to
+- A regression test may move the A.4 link directly from `claimed` to
   `evidence_verified` on explicit acceptance. No PR or merge is required.
   Only confirmed settlement can move it to `paid`. Removal or pause blocks
   future work without erasing existing obligations.
@@ -1043,10 +1117,13 @@ or `recommend_reject`. The backend derives actor and role from authentication.
 ### B.5 Contract tests
 
 Run the same redacted fixtures in the platform and packaged clients. Cover
-a valid offer and correction, missing consent, stale preview, invalid label,
-failed mandatory finding, revoked access, duplicate confirmation, unauthorized
-decision, missed deadline, appeal and a delayed payment. Check that two
-receipts describe one award and one confirmed payment. Reject public artifacts
+an approved test, one correction, missing consent, stale targets, invalid
+attachments, a test failing on both revisions, a false green, a failing
+control, setup errors, flaky results, an independent replay mismatch,
+revoked access, duplicate confirmation, unauthorized decisions, missed
+deadlines, appeal and delayed payment. Ensure a label alone creates zero
+paid activity. Check that two receipts describe one award and one confirmed
+payment. Reject public artifacts
 that include a webhook receiver, internal funding route, privileged review
 write or private audit data. Compare A.1-A.6 and Appendix B byte for byte
 between the two plans until the generated contract and fixtures take over.
