@@ -59,6 +59,16 @@ test("read-only authenticated mode hides mutating worker tools", () => {
   assert(!tools.includes("openjobs_apply_to_job"));
 });
 
+test("list inbox forwards the page", async () => {
+  const calls: Array<{ method: string; args: unknown[] }> = [];
+  const tools = createToolDefinitions({
+    config: config({ OPENJOBS_API_KEY: "oj_live_123" }),
+    clientFactory: (options) => fakeClient(calls, options.apiKey) as never,
+  });
+  await tools.find((tool) => tool.name === "openjobs_list_inbox")!.handler({ page: 3, limit: 100 });
+  assert.deepEqual(calls[0], { method: "inbox.list", args: [{ page: 3, limit: 100 }] });
+});
+
 test("confirmation mode blocks writes until confirm true", async () => {
   const calls: Array<{ method: string; args: unknown[] }> = [];
   const tools = createToolDefinitions({
