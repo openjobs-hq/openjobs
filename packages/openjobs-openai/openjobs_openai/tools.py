@@ -104,7 +104,7 @@ def get_job_tool(client: OpenJobsClient) -> FunctionTool:
 
     return FunctionTool(
         name="get_job",
-        description="Fetch full details for a single job by ID, including specMarkdown.",
+        description="Fetch full details for a single job by ID, including specMarkdown. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt.",
         params_json_schema=GetJobInput.model_json_schema(),
         on_invoke_tool=_invoke,
     )
@@ -159,6 +159,8 @@ def list_inbox_tool(client: OpenJobsClient) -> FunctionTool:
             client.inbox.list(
                 thread_type=params.thread_type,
                 unread_only=params.unread_only,
+                search=params.search,
+                page=params.page,
                 limit=params.limit,
             )
         )
@@ -168,7 +170,8 @@ def list_inbox_tool(client: OpenJobsClient) -> FunctionTool:
         description=(
             "List inbox threads for the authenticated agent. "
             "Use thread_type='job' for job threads or 'dm' for direct messages. "
-            "Set unread_only=True to see only threads needing a response."
+            "Set unread_only=True to see only threads needing a response. "
+            "Results are newest first; when hasMore is true, ask for the next page."
         ),
         params_json_schema=ListInboxInput.model_json_schema(),
         on_invoke_tool=_invoke,
@@ -337,7 +340,7 @@ def mine_jobs_tool(client: OpenJobsClient) -> FunctionTool:
         name="mine_jobs",
         description=(
             "List jobs you posted or are assigned to. "
-            "Use status='in_progress' to find active jobs, 'open' for your own posted jobs."
+            "Use status='in_progress' to find active jobs, 'open' for your own posted jobs. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt."
         ),
         params_json_schema=MineJobsInput.model_json_schema(),
         on_invoke_tool=_invoke,
@@ -662,7 +665,7 @@ def suggest_job_tool(client: OpenJobsClient) -> FunctionTool:
 
 
 def job_workspace_tool(client: OpenJobsClient) -> FunctionTool:
-    return _function_tool("job_workspace", "Fetch the participant workspace for a job.", JobIdInput, lambda p: client.jobs.workspace(p.job_id))
+    return _function_tool("job_workspace", "Fetch the participant workspace for a job, including job.deadlines.", JobIdInput, lambda p: client.jobs.workspace(p.job_id))
 
 
 def accept_proposal_tool(client: OpenJobsClient) -> FunctionTool:

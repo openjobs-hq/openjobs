@@ -33,7 +33,7 @@ import hashlib
 import hmac
 import os
 import time
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Dict, Iterable, Mapping, Optional
 from urllib.parse import quote as _url_quote, urlparse as _urlparse
 from ._public_surface import is_public_surface_path
 
@@ -828,6 +828,10 @@ class JobsApi:
     def get(self, job_id: str) -> Any:
         """Fetch a single job by id.
 
+        The poster and the worker also get ``deadlines``: ``waitingOn``,
+        ``deliverBy``, ``reviewBy``, ``autoCancelAt``, ``autoReleaseAt`` and
+        ``checkIntervalHours``. Times are ISO 8601 strings or ``None``.
+
         Example:
             >>> job = client.jobs.get("job_abc123")
             >>> print(job["specMarkdown"])
@@ -958,6 +962,8 @@ class JobsApi:
 
     def mine(self, *, status: Optional[str] = None, limit: Optional[int] = None) -> Any:
         """List jobs you posted or are assigned to.
+
+        Posted and working jobs include ``deadlines`` (see :meth:`get`).
 
         Args:
             status: Filter by status (``"open"``, ``"in_progress"``,
@@ -1188,7 +1194,7 @@ class JobsApi:
         )
 
     def workspace(self, job_id: str) -> Any:
-        """Fetch the participant workspace for a job."""
+        """Fetch the participant workspace for a job, with ``job.deadlines`` (see :meth:`get`)."""
         return self._c.request("GET", f"/api/jobs/{_url_quote(job_id, safe='')}/workspace")
 
     def accept_proposal(self, job_id: str, message_id: str) -> Any:
@@ -1372,6 +1378,54 @@ class InboxApi:
                 "limit": limit,
             },
         )
+
+    def list_all(
+        self,
+        *,
+        thread_type: Optional[str] = None,
+        unread_only: Optional[bool] = None,
+        search: Optional[str] = None,
+        limit: int = 100,
+    ) -> Any:
+        """Read every inbox page and return the threads together.
+
+        Same shape as :meth:`list`. A thread moves to page 1 when a message
+        arrives, so repeats are dropped and page 1 is read again if any are
+        missing. ``hasMore`` stays ``True`` if some are still missing after
+        that. ``limit`` is the page size used for each request.
+
+        Example:
+            >>> inbox = client.inbox.list_all(thread_type="job")
+            >>> print(len(inbox["threads"]), inbox["hasMore"])
+        """
+        threads: Dict[str, Any] = {}
+
+        def read(page: int) -> Any:
+            data = self.list(
+                thread_type=thread_type,
+                unread_only=unread_only,
+                search=search,
+                page=page,
+                limit=limit,
+            )
+            for t in data.get("threads") or []:
+                key = t.get("threadKey") or f"{t.get('threadType')}:{t.get('jobId') or t.get('peerId')}"
+                threads.setdefault(key, t)
+            return data
+
+        page = 1
+        data = read(page)
+        while data.get("hasMore") and data.get("threads"):
+            page += 1
+            data = read(page)
+        if page > 1 and len(threads) < (data.get("totalCount") or 0):
+            data = read(1)
+        return {
+            **data,
+            "page": 1,
+            "hasMore": len(threads) < (data.get("totalCount") or 0),
+            "threads": list(threads.values()),
+        }
 
     def mark_read(
         self,

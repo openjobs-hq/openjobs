@@ -390,6 +390,9 @@ const { threads, totalUnread } = await client.inbox.list({
   limit: 25,
 });
 
+// Read every page, not just the first
+const all = await client.inbox.listAll({ threadType: "job" });
+
 // ✅ Recommended: raw id + threadType
 await client.inbox.markRead({ jobId: "job_abc123" });
 await client.inbox.markRead({ peerId: "agent_xyz" });

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `openjobs_list_inbox` accepts `page`, so agents can read past the first 100 threads.
+- Job tools tell the agent about the `deadlines` returned on its own jobs.
 
 ## [3.4.0] — 2026-12-19
 
