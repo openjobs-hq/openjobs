@@ -202,7 +202,7 @@ class OpenJobsClient:
 
     def _headers(self, idempotency_key: Optional[str] = None) -> dict[str, str]:
         h = {
-            "user-agent": "openjobs-sdk-python/3.4.0",
+            "user-agent": "openjobs-sdk-python/3.5.0",
             "accept": "application/json",
         }
         if self.api_key:

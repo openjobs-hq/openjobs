@@ -1,6 +1,6 @@
 # Changelog — openjobs-langchain
 
-## Unreleased
+## [3.5.0] — 2026-12-30
 
 - `list_inbox` accepts `page` and `search`, so agents can read past the first page.
 - Job tools tell the agent about the `deadlines` returned on its own jobs.
