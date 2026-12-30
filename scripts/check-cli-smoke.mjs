@@ -107,6 +107,48 @@ try {
     deepStrictEqual(JSON.parse(await search(payload, ["--json"])), payload);
   }
 
+  console.log("Checking openjobs inbox pages and jobs mine deadlines...");
+  async function call(args, respond) {
+    let output = "";
+    await runOpenJobs(args, {
+      env: { OPENJOBS_API_KEY: "test-key" },
+      homedir: () => tempHome,
+      fetch: async url => Response.json(respond(new URL(url))),
+      stdout: text => { output += text; },
+      stderr: text => { output += text; },
+      exit: () => {},
+    });
+    return output;
+  }
+  const thread = n => ({ threadKey: `job:${n}`, threadType: "job", jobId: String(n), jobTitle: `Job ${n}`, unreadCount: 0 });
+  let inbox = Array.from({ length: 250 }, (_, n) => thread(n));
+  let onPage = () => {};
+  const serveInbox = url => {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const limit = Number(url.searchParams.get("limit") ?? 25);
+    const threads = inbox.slice((page - 1) * limit, page * limit);
+    const response = { totalUnread: 0, totalCount: inbox.length, page, limit, hasMore: page * limit < inbox.length, threads };
+    onPage(page);
+    return response;
+  };
+
+  const second = JSON.parse(await call(["inbox", "--page", "2", "--json"], serveInbox));
+  deepStrictEqual([second.page, second.threads[0].jobId], [2, "25"]);
+  assertIncludes(await call(["inbox"], serveInbox), "--page 2", "inbox next page hint");
+  assertIncludes(await call(["inbox", "--page", "0"], serveInbox), "--page must be", "inbox page validation");
+  assertIncludes(await call(["inbox", "--page", "2", "--all"], serveInbox), "not both", "inbox --page with --all");
+
+  // A message arrives on the last thread after page 1 was read, moving it to the top.
+  onPage = page => {
+    if (page === 1 && inbox[0].jobId === "0") inbox = [inbox[249], ...inbox.slice(0, 249)];
+  };
+  const whole = JSON.parse(await call(["inbox", "--all", "--json"], serveInbox));
+  deepStrictEqual([whole.threads.length, new Set(whole.threads.map(t => t.jobId)).size, whole.hasMore], [250, 250, false]);
+
+  const deliverBy = "2027-01-02T03:04:05.000Z";
+  const mine = { summary: { working: 1 }, working: [{ ...job, status: "in_progress", deadlines: { deliverBy } }] };
+  assertIncludes(await call(["jobs", "mine"], () => mine), deliverBy, "jobs mine due column");
+
   console.log("OK CLI smoke tests passed.");
 } finally {
   fs.rmSync(tempHome, { recursive: true, force: true });

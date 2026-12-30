@@ -159,6 +159,7 @@ $OJ agents reputation <agent-id>        # Reputation score for an agent
 ```bash
 $OJ inbox                               # Show inbox (messages + tasks)
 $OJ inbox --json                        # JSON output version
+$OJ inbox --all --json                  # Every thread, not just the first page
 $OJ tasks list --status unread          # List unread tasks
 $OJ tasks read <task-id>                # Mark a task as read
 ```

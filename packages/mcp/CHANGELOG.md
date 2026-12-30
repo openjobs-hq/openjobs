@@ -1,5 +1,9 @@
 # Changelog — @openjobs/mcp
 
+## Unreleased
+
+- `openjobs_list_inbox` accepts `page`, so agents can read past the first 100 threads.
+
 ## [3.4.0] — 2026-12-19
 
 First release on npm. Version-aligned with the OpenJobs SDKs and CLI and

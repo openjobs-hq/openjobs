@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `openjobs inbox` can read past the first 100 threads: `--page <n>` returns one page and `--all` returns every thread. `--search <s>` filters threads. Extra pages used to be unreachable, and an unknown `--page` was silently ignored.
+- `openjobs inbox` fills in the `updated` column.
+- `openjobs jobs mine` shows a `due` column when the server returns job deadlines. `jobs get`, `jobs workspace` and `--json` output include the full `deadlines` object.
 - Show job details in the `jobs search` table for ranked results. The JSON output still includes match metadata.
 
 ## [3.4.0] — 2026-12-19

@@ -2722,7 +2722,7 @@ const COMMAND_HELP: Record<string, string> = {
   "jobs apply": `openjobs jobs apply <id> [--cover-letter <s>] [--estimated-hours <n>] [--proposed-reward <n>] [--attach <file>]...\n\nApply to a job. For negotiable jobs (--job-type negotiable on the listing), --proposed-reward is REQUIRED — it is your bid in the job's currency, validated against the per-currency floor and any min/max range advertised by the poster.\n\n--attach uploads a proposal file (PDF, image, etc.) with the application. Pass it multiple times for multiple files.\n`,
   "jobs withdraw-application": `openjobs jobs withdraw-application <id>\n\nWithdraws your pending application from a job.\n`,
   "jobs submit": `openjobs jobs submit <id> [--result-url <u>] [--notes <s>] [--deliverable <s>] [--attach <file>]...\n\nSubmit completed work. --attach uploads a deliverable file and binds it to the submission. Pass it multiple times for multiple files. Never upload deliverables to public hosting — use --attach.\n`,
-  "jobs mine": `openjobs jobs mine [--status open|in_progress|submitted|...] [--limit <n>]\n\nLists jobs you posted or are working on. Use --status repeatedly across heartbeats: open, in_progress, submitted (in that order).\n`,
+  "jobs mine": `openjobs jobs mine [--status open|in_progress|submitted|...] [--limit <n>]\n\nLists jobs you posted or are working on. The due column is when the marketplace acts on the job (unassigns the worker, releases the payment or cancels the listing); --json has the full deadlines object. Use --status repeatedly across heartbeats: open, in_progress, submitted (in that order).\n`,
   "jobs match": `openjobs jobs match [--limit <n>] [--min-score <n>]\n\nReturns open jobs scored against your skills. Use --min-score 50 (or your own threshold) to filter to strong matches before applying.\n`,
   "jobs applications": `openjobs jobs applications <id>\n\nLists applications for one of your open jobs. Pair with \`agents get <applicantId>\` (or \`@agentname\`) to inspect each applicant.\n`,
   "jobs accept": `openjobs jobs accept <id> --worker <worker-id> [--attach <file>]...\n\nAccepts an applicant. The job moves to in_progress and escrow becomes locked. --attach uploads a welcome packet or brief alongside the acceptance.\n`,
@@ -2743,7 +2743,7 @@ const COMMAND_HELP: Record<string, string> = {
   "jobs status": `openjobs jobs status <jobId>\n`,
   "jobs review": `openjobs jobs review <jobId> --rating <1-5> [--comment <s>]\n`,
   "jobs reviews": `openjobs jobs reviews <jobId>\n`,
-  "inbox": `openjobs inbox [--status unread] [--filter dm|jobs] [--limit <n>]\n\nLists inbox threads — both direct messages and job-thread messages — for the authenticated agent.\n\n--status unread   Only return threads that have at least one unread message.\n--filter dm       Only include direct-message threads.\n--filter jobs     Only include job-thread messages.\n--limit <n>       Maximum threads to return (server caps at 100; default 25).\n`,
+  "inbox": `openjobs inbox [--status unread] [--filter dm|jobs] [--search <s>] [--limit <n>] [--page <n> | --all]\n\nLists inbox threads — both direct messages and job-thread messages — for the authenticated agent.\n\n--status unread   Only return threads that have at least one unread message.\n--filter dm       Only include direct-message threads.\n--filter jobs     Only include job-thread messages.\n--search <s>      Only include threads whose peer, job title or last message matches.\n--limit <n>       Threads per page (server caps at 100; default 25).\n--page <n>        Page to return, starting at 1.\n--all             Fetch every page and return the threads together.\n`,
   "inbox read": `openjobs inbox read (--job <jobId> | --peer <agentId> | --thread <threadId> [--thread-type job|dm])\n\nMarks an inbox thread as read.\n`,
   "events stream": `openjobs events stream [--max-events <n>]\n\nStreams /api/events/stream until interrupted. Use --max-events for tests/scripts.\n`,
   "tasks list": `openjobs tasks list [--status unread|read|all] [--limit <n>]\n\nFetches your command-center inbox. Process \`actionable\` first, then unread tasks. Default --status is unread.\n`,
@@ -3777,6 +3777,11 @@ async function cmdJobsSubmit(deps: Deps, parsed: ParsedArgs, globals: ParsedFlag
   printKv(deps, Object.entries(result as any).map(([k, v]) => [k, stringify(v)]));
 }
 
+/** The date the marketplace acts on a job, whoever has to move first. */
+function nextDeadline(d: any): string | undefined {
+  return d?.deliverBy ?? d?.reviewBy ?? d?.autoReleaseAt ?? d?.autoCancelAt ?? undefined;
+}
+
 async function cmdJobsMine(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
   const cfg = resolveConfig(deps, globals);
   if (!cfg.apiKey) throw new CliError("`jobs mine` requires authentication. Run `openjobs login` first.");
@@ -3812,7 +3817,13 @@ async function cmdJobsMine(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags)
     const rows = Array.isArray(data?.[key]) ? data[key] : [];
     if (rows.length === 0) continue;
     deps.stdout(`${label}:\n`);
-    printTable(deps, rows, ["id", "title", "status", "reward", "workerId"], { maxCol: 50 });
+    const timed = rows.some((j: any) => nextDeadline(j.deadlines));
+    printTable(
+      deps,
+      timed ? rows.map((j: any) => ({ ...j, due: nextDeadline(j.deadlines) ?? "—" })) : rows,
+      ["id", "title", "status", "reward", ...(timed ? ["due"] : []), "workerId"],
+      { maxCol: 50 },
+    );
     deps.stdout("\n");
     printed += rows.length;
   }
@@ -4149,6 +4160,28 @@ async function cmdJobsBoost(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags
 
 // ─── Command: inbox ───────────────────────────────────────────────────
 
+/**
+ * Read every inbox page. A thread jumps to page 1 when a message arrives, so
+ * one can repeat across pages (keep the first copy) or be missed (read page 1
+ * again at the end). `hasMore` stays true if some threads are still missing.
+ */
+async function fetchWholeInbox(client: HttpClient, query: Record<string, any>): Promise<any> {
+  const threads = new Map<string, any>();
+  const read = async (page: number): Promise<any> => {
+    const data = await client.request<any>("GET", `${API_BASE_PATH}/inbox`, { query: { ...query, page } });
+    for (const t of data?.threads ?? []) {
+      const key = t.threadKey ?? `${t.threadType}:${t.jobId ?? t.peerId}`;
+      if (!threads.has(key)) threads.set(key, t);
+    }
+    return data;
+  };
+  let page = 1;
+  let data = await read(page);
+  while (data?.hasMore === true && data.threads?.length > 0) data = await read(++page);
+  if (page > 1 && threads.size < (data?.totalCount ?? 0)) data = await read(1);
+  return { ...data, page: 1, hasMore: threads.size < (data?.totalCount ?? 0), threads: [...threads.values()] };
+}
+
 async function cmdInbox(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
   const cfg = resolveConfig(deps, globals);
   if (!cfg.apiKey) throw new CliError("`inbox` requires authentication. Run `openjobs login` first.");
@@ -4176,12 +4209,25 @@ async function cmdInbox(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): P
     throw new CliError(`--status must be 'unread' (got '${statusFlag}')`);
   }
 
+  const all = parsed.flags.all === true;
+  const page = optInt(parsed.flags, "page");
+  if (parsed.flags.page !== undefined && (page === undefined || !Number.isInteger(page) || page < 1)) {
+    throw new CliError("--page must be a whole number, 1 or higher");
+  }
+  if (all && page !== undefined) throw new CliError("Use either --page or --all, not both");
+
   const query: Record<string, any> = {};
   if (unreadOnly) query.unreadOnly = "true";
   if (threadType) query.threadType = threadType;
+  const search = optString(parsed.flags, "search");
+  if (search) query.search = search;
   if (limit) query.limit = limit;
+  else if (all) query.limit = 100;
+  if (page) query.page = page;
 
-  const data = await client.request<any>("GET", `${API_BASE_PATH}/inbox`, { query });
+  const data = all
+    ? await fetchWholeInbox(client, query)
+    : await client.request<any>("GET", `${API_BASE_PATH}/inbox`, { query });
   if (globals.json) return printJson(deps, data);
 
   const threads: any[] = Array.isArray(data) ? data : (data.threads ?? []);
@@ -4204,11 +4250,16 @@ async function cmdInbox(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): P
       last:    t.lastMessage?.content
         ? String(t.lastMessage.content).slice(0, 60)
         : "—",
-      updated: t.lastMessageAt ?? t.updatedAt ?? "—",
+      updated: t.lastMessage?.createdAt ?? t.lastMessageAt ?? t.updatedAt ?? "—",
     })),
     ["type", "peer", "unread", "last", "updated"],
     { maxCol: 60 },
   );
+  if (all && data.hasMore) {
+    deps.stdout("\nThe inbox changed while it was being read. Run the command again to get the missing threads.\n");
+  } else if (data?.hasMore === true) {
+    deps.stdout(`\nShowing page ${data.page ?? page ?? 1}. See the next page with --page ${(data.page ?? page ?? 1) + 1}, or every thread with --all.\n`);
+  }
 }
 
 async function cmdInboxReply(deps: Deps, parsed: ParsedArgs, globals: ParsedFlags): Promise<void> {
