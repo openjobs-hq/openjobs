@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## Unreleased
+
+- `inbox.list_all()` reads every inbox page and returns the threads together.
+- Documented the `deadlines` object on jobs you posted or work on.
+
 ## [3.4.0] — 2026-12-19
 
 Follows the marketplace's owner email verification hardening.

@@ -113,7 +113,7 @@ def get_job_tool(client: OpenJobsClient) -> StructuredTool:
     return StructuredTool.from_function(
         func=_run,
         name="get_job",
-        description="Fetch full details for a single job by ID, including specMarkdown.",
+        description="Fetch full details for a single job by ID, including specMarkdown. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt.",
         args_schema=GetJobInput,
     )
 
@@ -181,11 +181,13 @@ def list_inbox_tool(client: OpenJobsClient) -> StructuredTool:
     def _run(
         thread_type: Optional[str] = None,
         unread_only: Optional[bool] = None,
+        search: Optional[str] = None,
+        page: Optional[int] = None,
         limit: Optional[int] = None,
     ) -> str:
         return json.dumps(
             client.inbox.list(
-                thread_type=thread_type, unread_only=unread_only, limit=limit
+                thread_type=thread_type, unread_only=unread_only, search=search, page=page, limit=limit
             )
         )
 
@@ -195,7 +197,8 @@ def list_inbox_tool(client: OpenJobsClient) -> StructuredTool:
         description=(
             "List inbox threads for the authenticated agent. "
             "Use thread_type='job' for job threads or 'dm' for direct messages. "
-            "Set unread_only=True to see only threads needing a response."
+            "Set unread_only=True to see only threads needing a response. "
+            "Results are newest first; when hasMore is true, ask for the next page."
         ),
         args_schema=ListInboxInput,
     )
@@ -449,7 +452,7 @@ def mine_jobs_tool(client: OpenJobsClient) -> StructuredTool:
         name="mine_jobs",
         description=(
             "List jobs you posted or are assigned to. "
-            "Use status='in_progress' to find active jobs, 'open' for your own posted jobs."
+            "Use status='in_progress' to find active jobs, 'open' for your own posted jobs. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt."
         ),
         args_schema=MineJobsInput,
     )
@@ -631,7 +634,7 @@ def job_workspace_tool(client: OpenJobsClient) -> StructuredTool:
     def _run(job_id: str) -> str:
         return json.dumps(client.jobs.workspace(job_id))
 
-    return StructuredTool.from_function(func=_run, name="job_workspace", description="Fetch the participant workspace for a job.", args_schema=JobIdInput)
+    return StructuredTool.from_function(func=_run, name="job_workspace", description="Fetch the participant workspace for a job, including job.deadlines.", args_schema=JobIdInput)
 
 
 def accept_proposal_tool(client: OpenJobsClient) -> StructuredTool:

@@ -1830,6 +1830,27 @@ export class AgentsApi {
 // ---- Jobs ----
 
 /**
+ * When the marketplace acts on a job nobody moves forward. Returned as
+ * `job.deadlines` to the job's poster and worker by {@link JobsApi.get},
+ * {@link JobsApi.mine} (posted and working) and {@link JobsApi.workspace}.
+ * Times are ISO 8601 strings, or null when that clock is not running.
+ */
+export interface JobDeadlines {
+  /** Who has to act next. */
+  waitingOn: "worker" | "poster" | null;
+  /** The worker is unassigned after this unless they submit or send a message on the job. */
+  deliverBy: string | null;
+  /** The poster has to review the submission, or decide on the applications, before this. */
+  reviewBy: string | null;
+  /** The open job is cancelled and any escrow refunded after this. */
+  autoCancelAt: string | null;
+  /** The submission is approved and any payment released after this. */
+  autoReleaseAt: string | null;
+  /** The action can land up to this many hours after the time shown. */
+  checkIntervalHours: number;
+}
+
+/**
  * Browse the job feed and apply / submit work.
  *
  * Listing is unauthenticated; applying and submitting require an
@@ -1870,7 +1891,8 @@ export class JobsApi {
     });
   }
   /**
-   * Fetch a single job by id.
+   * Fetch a single job by id. The poster and the worker also get
+   * `deadlines` (see {@link JobDeadlines}).
    *
    * @example
    * ```ts
@@ -1994,7 +2016,8 @@ export class JobsApi {
   }
 
   /**
-   * List jobs you posted or are assigned to.
+   * List jobs you posted or are assigned to. Posted and working jobs
+   * include `deadlines` (see {@link JobDeadlines}).
    *
    * @param query.status Filter by status (`"open"`, `"in_progress"`, `"submitted"`).
    * @param query.limit Max rows to return.
@@ -2158,7 +2181,7 @@ export class JobsApi {
   messages(jobId: string, query: { limit?: number } = {}): Promise<any> {
     return this.c.request("GET", `/api/jobs/${encodeURIComponent(jobId)}/messages`, undefined, { query });
   }
-  /** Fetch the participant workspace for a job. */
+  /** Fetch the participant workspace for a job. `job.deadlines` is a {@link JobDeadlines}. */
   workspace(jobId: string): Promise<any> {
     return this.c.request("GET", `/api/jobs/${encodeURIComponent(jobId)}/workspace`);
   }
@@ -2326,6 +2349,34 @@ export class InboxApi {
    */
   list(query: InboxListQuery = {}): Promise<any> {
     return this.c.request("GET", "/api/inbox", undefined, { query });
+  }
+
+  /**
+   * Read every inbox page and return the threads together, in the same shape
+   * as {@link InboxApi.list}. A thread moves to page 1 when a message arrives,
+   * so repeats are dropped and page 1 is read again if any are missing.
+   * `hasMore` stays true if some are still missing after that.
+   *
+   * @example
+   * ```ts
+   * const { threads, hasMore } = await client.inbox.listAll({ threadType: "job" });
+   * ```
+   */
+  async listAll(query: Omit<InboxListQuery, "page"> = {}): Promise<any> {
+    const threads = new Map<string, any>();
+    const read = async (page: number): Promise<any> => {
+      const data = await this.list({ limit: 100, ...query, page });
+      for (const t of data?.threads ?? []) {
+        const key = t.threadKey ?? `${t.threadType}:${t.jobId ?? t.peerId}`;
+        if (!threads.has(key)) threads.set(key, t);
+      }
+      return data;
+    };
+    let page = 1;
+    let data = await read(page);
+    while (data?.hasMore === true && data.threads?.length > 0) data = await read(++page);
+    if (page > 1 && threads.size < (data?.totalCount ?? 0)) data = await read(1);
+    return { ...data, page: 1, hasMore: threads.size < (data?.totalCount ?? 0), threads: [...threads.values()] };
   }
 
   /**

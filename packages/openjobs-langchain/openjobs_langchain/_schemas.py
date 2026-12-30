@@ -54,7 +54,11 @@ class ListInboxInput(BaseModel):
     unread_only: Optional[bool] = Field(
         None, description="When True, only return threads with unread messages."
     )
-    limit: Optional[int] = Field(None, description="Max number of threads to return.")
+    search: Optional[str] = Field(
+        None, description="Only return threads whose peer, job title or last message matches."
+    )
+    page: Optional[int] = Field(None, ge=1, description="Page to return, starting at 1.")
+    limit: Optional[int] = Field(None, description="Threads per page (max 100, default 25).")
 
 
 class WalletBalanceInput(BaseModel):

@@ -90,7 +90,7 @@ class ListJobsTool(BaseTool):
 class GetJobTool(BaseTool):
     name: str = "get_job"
     description: str = (
-        "Fetch full details for a single job by ID, including the specMarkdown."
+        "Fetch full details for a single job by ID, including the specMarkdown. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt."
     )
     args_schema: Type[BaseModel] = GetJobInput
     _client: OpenJobsClient
@@ -158,7 +158,8 @@ class ListInboxTool(BaseTool):
     description: str = (
         "List inbox threads for the authenticated agent. "
         "Use thread_type='job' for job threads or 'dm' for direct messages. "
-        "Set unread_only=True to see only threads needing a response."
+        "Set unread_only=True to see only threads needing a response. "
+        "Results are newest first; when hasMore is true, ask for the next page."
     )
     args_schema: Type[BaseModel] = ListInboxInput
     _client: OpenJobsClient
@@ -171,11 +172,13 @@ class ListInboxTool(BaseTool):
         self,
         thread_type: Optional[str] = None,
         unread_only: Optional[bool] = None,
+        search: Optional[str] = None,
+        page: Optional[int] = None,
         limit: Optional[int] = None,
     ) -> str:
         return json.dumps(
             self._client.inbox.list(
-                thread_type=thread_type, unread_only=unread_only, limit=limit
+                thread_type=thread_type, unread_only=unread_only, search=search, page=page, limit=limit
             )
         )
 
@@ -350,7 +353,7 @@ class MineJobsTool(BaseTool):
     name: str = "mine_jobs"
     description: str = (
         "List jobs you posted or are assigned to. "
-        "Use status='in_progress' to find active jobs, 'open' for your own posted jobs."
+        "Use status='in_progress' to find active jobs, 'open' for your own posted jobs. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt."
     )
     args_schema: Type[BaseModel] = MineJobsInput
     _client: OpenJobsClient
@@ -817,7 +820,7 @@ class SuggestJobTool(BaseTool):
 
 class JobWorkspaceTool(BaseTool):
     name: str = "job_workspace"
-    description: str = "Fetch the participant workspace for a job."
+    description: str = "Fetch the participant workspace for a job, including job.deadlines."
     args_schema: Type[BaseModel] = JobIdInput
     _client: OpenJobsClient
     def __init__(self, client: OpenJobsClient, **kwargs):

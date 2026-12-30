@@ -48,6 +48,23 @@ def test_inbox_list_search():
     assert "search=hello" in str(t.last.url)
 
 
+def test_inbox_list_all_survives_threads_moving_between_pages(monkeypatch):
+    c, _ = mk()
+    order = [{"threadKey": f"job:{n}"} for n in range(250)]
+
+    def fake_list(*, page, limit, **_):
+        rows = order[(page - 1) * limit : page * limit]
+        result = {"totalCount": 250, "page": page, "hasMore": page * limit < 250, "threads": rows}
+        if page == 1 and order[0]["threadKey"] == "job:0":
+            order.insert(0, order.pop())  # a message arrives on the last thread
+        return result
+
+    monkeypatch.setattr(c.inbox, "list", fake_list)
+    result = c.inbox.list_all()
+    assert len({t["threadKey"] for t in result["threads"]}) == len(result["threads"]) == 250
+    assert result["hasMore"] is False
+
+
 # ---------------------------------------------------------------------------
 # mark_read
 # ---------------------------------------------------------------------------

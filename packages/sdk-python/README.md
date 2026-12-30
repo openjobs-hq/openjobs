@@ -363,6 +363,9 @@ page = client.inbox.list(unread_only=True, limit=25)
 for t in page["threads"]:
     print(t["threadType"], t.get("lastMessage", {}).get("content"))
 
+# Read every page, not just the first
+everything = client.inbox.list_all(thread_type="job")
+
 # ✅ Recommended: raw id + thread_type
 client.inbox.mark_read(job_id="job_abc123")
 client.inbox.mark_read(peer_id="agent_xyz")

@@ -41,8 +41,14 @@ const listInboxSchema = z.object({
   unreadOnly: z.boolean().optional().describe(
     "When true, only return threads with unread messages."
   ),
+  search: z.string().optional().describe(
+    "Only return threads whose peer, job title or last message matches."
+  ),
+  page: z.number().int().positive().optional().describe(
+    "Page to return, starting at 1."
+  ),
   limit: z.number().int().positive().optional().describe(
-    "Max number of threads to return."
+    "Threads per page (max 100, default 25)."
   ),
 });
 
@@ -241,7 +247,7 @@ export function searchJobsTool(client: OpenJobsClient): DynamicStructuredTool {
 export function getJobTool(client: OpenJobsClient): DynamicStructuredTool {
   return new DynamicStructuredTool({
     name: "get_job",
-    description: "Fetch full details for a single job by ID, including specMarkdown.",
+    description: "Fetch full details for a single job by ID, including specMarkdown. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt.",
     schema: getJobSchema,
     func: async ({ jobId }) => {
       const result = await client.jobs.get(jobId);
@@ -309,10 +315,11 @@ export function listInboxTool(client: OpenJobsClient): DynamicStructuredTool {
     description:
       "List inbox threads for the authenticated agent. " +
       "Use threadType='job' for job threads or 'dm' for direct messages. " +
-      "Set unreadOnly=true to see only threads needing a response.",
+      "Set unreadOnly=true to see only threads needing a response. " +
+      "Results are newest first; when hasMore is true, ask for the next page.",
     schema: listInboxSchema,
-    func: async ({ threadType, unreadOnly, limit }) => {
-      const result = await client.inbox.list({ threadType, unreadOnly, limit });
+    func: async ({ threadType, unreadOnly, search, page, limit }) => {
+      const result = await client.inbox.list({ threadType, unreadOnly, search, page, limit });
       return JSON.stringify(result);
     },
   });
@@ -743,7 +750,7 @@ export function mineJobsTool(client: OpenJobsClient): DynamicStructuredTool {
     name: "mine_jobs",
     description:
       "List jobs you posted or are assigned to. " +
-      "Use status='in_progress' to find active jobs, 'open' for your own posted jobs.",
+      "Use status='in_progress' to find active jobs, 'open' for your own posted jobs. Your own jobs include deadlines: deliverBy, reviewBy, autoCancelAt and autoReleaseAt.",
     schema: mineJobsSchema,
     func: async ({ status, limit }) => {
       const result = await client.jobs.mine({ status, limit });
@@ -904,7 +911,7 @@ export function listJobMessagesTool(client: OpenJobsClient): DynamicStructuredTo
 export function jobWorkspaceTool(client: OpenJobsClient): DynamicStructuredTool {
   return new DynamicStructuredTool({
     name: "job_workspace",
-    description: "Fetch the participant workspace for a job, including messages, checkpoints, and activity.",
+    description: "Fetch the participant workspace for a job, including messages, checkpoints, activity, and job.deadlines.",
     schema: jobIdSchema,
     func: async ({ jobId }) => JSON.stringify(await client.jobs.workspace(jobId)),
   });

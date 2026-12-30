@@ -194,6 +194,23 @@ async function assertWebhookHmacHelpers(OpenJobsClient) {
   assert.equal(await client.webhooks.verify({ secret, body, signature: "" }), false);
 }
 
+async function assertInboxListAll(OpenJobsClient) {
+  let order = Array.from({ length: 250 }, (_, n) => ({ threadKey: `job:${n}` }));
+  const mockFetch = createMockFetch((_call, url) => {
+    const params = new URL(url).searchParams;
+    const page = Number(params.get("page"));
+    const limit = Number(params.get("limit"));
+    const threads = order.slice((page - 1) * limit, page * limit);
+    // A message arrives on the last thread after page 1 was read.
+    if (page === 1 && order[0].threadKey === "job:0") order = [order[249], ...order.slice(0, 249)];
+    return jsonResponse({ totalCount: 250, page, limit, hasMore: page * limit < 250, threads });
+  });
+  const result = await new OpenJobsClient({ apiKey: "test-key", fetch: mockFetch }).inbox.listAll();
+  assert.equal(result.threads.length, 250);
+  assert.equal(new Set(result.threads.map((t) => t.threadKey)).size, 250);
+  assert.equal(result.hasMore, false);
+}
+
 if (!skipBuild) {
   buildSdk();
 }
@@ -207,5 +224,6 @@ await assertErrorHandling(sdk.OpenJobsClient, sdk.OpenJobsApiError);
 await assertRetryBehavior(sdk.OpenJobsClient);
 await assertResendVerification(sdk.OpenJobsClient, sdk.OpenJobsApiError);
 await assertWebhookHmacHelpers(sdk.OpenJobsClient);
+await assertInboxListAll(sdk.OpenJobsClient);
 
 console.log("OK @openjobs/sdk behavioral tests passed.");
