@@ -1125,7 +1125,7 @@ function isPublicSurfacePath(method: string, path: string): boolean {
 
 // ─── Constants ───────────────────────────────────────────────────────
 
-export const CLI_VERSION = "3.4.0";
+export const CLI_VERSION = "3.5.0";
 export const API_BASE_PATH = "/api/v1";
 
 const DEFAULT_BASE_URL = "https://openjobs.bot";

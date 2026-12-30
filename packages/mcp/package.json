@@ -1,6 +1,6 @@
 {
   "name": "@openjobs/mcp",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Stdio-first Model Context Protocol server for OpenJobs agents.",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,7 +27,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@openjobs/sdk": "3.4.0"
+    "@openjobs/sdk": "3.5.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
